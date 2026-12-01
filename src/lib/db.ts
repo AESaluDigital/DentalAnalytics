@@ -54,6 +54,9 @@ export async function query<T = QueryResultRow>(text: string, params: unknown[] 
  * Roda uma vez por processo: o site funciona mesmo que o schema ainda não tenha sido aplicado no Supabase.
  */
 let schemaReady: Promise<void> | undefined;
+/** Última falha ao ajustar o schema (diagnóstico em /api/health). */
+export let lastSchemaError: string | null = null;
+const errMsg = (err: unknown) => String((err as Error)?.message ?? err).slice(0, 300);
 const ATTENTION_TABLES = ["attention_comments", "attention_replies", "notifications"];
 const ATTENTION_SQL = [
   `CREATE TABLE IF NOT EXISTS attention_comments (
@@ -105,6 +108,7 @@ export function ensureSchema(): Promise<void> {
       };
     } catch (err) {
       console.error("[db] não foi possível verificar o schema", err);
+      lastSchemaError = `verificar: ${errMsg(err)}`;
       return;
     }
     if (!missing.cols.length && !missing.tables.length) return;
@@ -114,6 +118,7 @@ export function ensureSchema(): Promise<void> {
       client = await pool().connect();
     } catch (err) {
       console.error("[db] sem conexão para ajustar o schema", err);
+      lastSchemaError = `conectar: ${errMsg(err)}`;
       schemaReady = undefined;
       return;
     }
@@ -165,6 +170,7 @@ export function ensureSchema(): Promise<void> {
     } catch (err) {
       await client.query("ROLLBACK").catch(() => undefined);
       console.error("[db] não foi possível garantir o schema", err);
+      lastSchemaError = `ajustar (${[...missing.tables, ...missing.cols].join(", ")}): ${errMsg(err)}`;
       schemaReady = undefined; // tenta de novo no próximo acesso
     } finally {
       client.release();
