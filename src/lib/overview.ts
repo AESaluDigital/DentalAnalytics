@@ -59,7 +59,7 @@ export interface ChannelFunds {
 export type AttentionLevel = "warn" | "critical";
 
 export interface AttentionReason {
-  key: "conversion" | "cpl" | "budget" | "funds" | "comment";
+  key: "conversion" | "cpl" | "budget" | "comment";
   level: AttentionLevel;
   text: string;
 }
@@ -75,7 +75,7 @@ export const ATTENTION_RULES = {
   conversionRate: { warn: 0.08, critical: 0.05 },
   /** Investimento fora de ±10% do orçado = atenção; fora de ±25% = crítico. */
   budget: { warn: 0.1, critical: 0.25 },
-  /** Saldo da conta para 7 dias ou menos = atenção; 3 dias ou menos = crítico. */
+  /** Só a cor da coluna "Dias de saldo" (não conta como ponto de atenção): até 7 dias laranja, até 3 dias vermelho. */
   fundsDays: { warn: 7, critical: 3 },
 } as const;
 
@@ -347,14 +347,7 @@ export function attentionReasons(c: OverviewClient, fmt: { pct: (v: number) => s
       });
     }
   }
-  const low = c.funds.map((f) => ({ f, level: fundsLevel(f) })).filter((x) => x.level !== null);
-  if (low.length) {
-    out.push({
-      key: "funds",
-      level: low.some((x) => x.level === "critical") ? "critical" : "warn",
-      text: `Saldo acabando: ${low.map((x) => `${x.f.label} ${daysLabel(x.f.days!)} (${fmt.money(x.f.remaining!)})`).join(" · ")}`,
-    });
-  }
+  // Saldo da conta não entra no ponto de atenção: aparece só como informação na coluna "Dias de saldo".
   return out;
 }
 

@@ -311,9 +311,9 @@ async function Body({ user, monthParam, force, back }: { user: SessionUser; mont
           <h2 style={{ margin: 0 }}>Pontos de atenção</h2>
           <span className="muted small level-legends">
             <span className="level-legend"><LevelBadge level="warn" /> CPL &gt; {money(ATTENTION_RULES.cpl.warn)} · conversão &lt; {pct(ATTENTION_RULES.conversionRate.warn, 0)} ·
-              fora de ±{pct(BUDGET_TOLERANCE, 0)} do orçado · saldo ≤ {ATTENTION_RULES.fundsDays.warn} dias · comentário em aberto</span>
+              fora de ±{pct(BUDGET_TOLERANCE, 0)} do orçado · comentário em aberto</span>
             <span className="level-legend"><LevelBadge level="critical" /> CPL &gt; {money(ATTENTION_RULES.cpl.critical)} ou sem conversões · conversão &lt; {pct(ATTENTION_RULES.conversionRate.critical, 0)} ·
-              fora de ±{pct(ATTENTION_RULES.budget.critical, 0)} do orçado · saldo ≤ {ATTENTION_RULES.fundsDays.critical} dias</span>
+              fora de ±{pct(ATTENTION_RULES.budget.critical, 0)} do orçado</span>
           </span>
         </div>
         {attention.length === 0 ? (
