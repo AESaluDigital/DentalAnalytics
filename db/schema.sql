@@ -144,3 +144,5 @@ CREATE TABLE IF NOT EXISTS data_snapshots (
   fetched_at     TIMESTAMPTZ NOT NULL DEFAULT now(),
   refreshing_at  TIMESTAMPTZ
 );
+-- Quanto tempo levou montar cada busca (diagnostico de lentidao).
+ALTER TABLE data_snapshots ADD COLUMN IF NOT EXISTS build_ms INTEGER;

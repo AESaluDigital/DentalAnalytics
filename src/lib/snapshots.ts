@@ -41,12 +41,14 @@ async function buildAndSave<T>(key: string, build: () => Promise<T>, isPartial: 
   if (running) return running as Promise<{ data: T; fetchedAt: number }>;
   const p = (async () => {
     try {
+      const t0 = Date.now();
       const data = await build();
       const row = await queryOne<{ fetched_at: Date }>(
-        `INSERT INTO data_snapshots (key, data, partial, fetched_at, refreshing_at) VALUES ($1, $2, $3, now(), NULL)
-         ON CONFLICT (key) DO UPDATE SET data = EXCLUDED.data, partial = EXCLUDED.partial, fetched_at = now(), refreshing_at = NULL
+        `INSERT INTO data_snapshots (key, data, partial, fetched_at, refreshing_at, build_ms) VALUES ($1, $2, $3, now(), NULL, $4)
+         ON CONFLICT (key) DO UPDATE SET data = EXCLUDED.data, partial = EXCLUDED.partial, fetched_at = now(), refreshing_at = NULL,
+           build_ms = EXCLUDED.build_ms
          RETURNING fetched_at`,
-        [key, JSON.stringify(data), isPartial(data)],
+        [key, JSON.stringify(data), isPartial(data), Date.now() - t0],
       ).catch((err) => {
         console.error("[snapshots] não foi possível salvar", key, err);
         return null;

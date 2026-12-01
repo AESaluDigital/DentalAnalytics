@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { query } from "@/lib/db";
+import { env } from "@/lib/env";
 
 export const dynamic = "force-dynamic";
 
@@ -10,8 +11,16 @@ export async function GET() {
     const e = err as { code?: string; errno?: string };
     return e?.code ?? e?.errno ?? (err instanceof Error ? err.name : "desconhecido");
   };
+  // Onde roda a função e onde está o banco (só a região, extraída do endereço do pooler).
+  out.function_region = process.env.VERCEL_REGION ?? "local";
+  out.db_region = /aws-\d+-([a-z0-9-]+)\.pooler\.supabase\.com/.exec(env().DATABASE_URL)?.[1] ?? "outro";
   try {
+    const t0 = Date.now();
     await query("SELECT 1");
+    out.db_first_ms = Date.now() - t0;
+    const t1 = Date.now();
+    await query("SELECT 1");
+    out.db_roundtrip_ms = Date.now() - t1;
     out.db = "ok";
   } catch (err) {
     out.db = "erro";
@@ -36,6 +45,18 @@ export async function GET() {
   } catch (err) {
     out.users_query = "erro";
     out.code = code(err);
+  }
+  // Buscas da Meta/Google salvas: quantas, idade e quanto tempo levou montar (agregado, sem dados).
+  try {
+    out.snapshots = await query(
+      `SELECT split_part(key, '|', 1) AS kind, count(*)::int AS n,
+              round(avg(extract(epoch from now() - fetched_at)))::int AS avg_age_s,
+              round(avg(build_ms))::int AS avg_build_ms, max(build_ms)::int AS max_build_ms,
+              round(avg(length(data::text)) / 1024)::int AS avg_kb, count(*) FILTER (WHERE partial)::int AS partial
+       FROM data_snapshots WHERE fetched_at > now() - interval '1 day' GROUP BY 1`,
+    );
+  } catch {
+    out.snapshots = "indisponível";
   }
   return NextResponse.json(out);
 }
