@@ -1207,3 +1207,7 @@ td.cell-warn .cell-delta:not(.good):not(.bad) { color: var(--muted); }
 .overview-table .funds-chip { font-size: 12px; }
 .overview-table .overview-actions { gap: 4px; }
 .overview-table .btn.icon { min-width: 30px; min-height: 30px; padding: 0 6px; }
+
+/* Visão geral: período por dias */
+.overview-dates input[type="date"] { width: 150px; }
+@media (max-width: 640px) { .overview-dates { width: 100%; } .overview-dates input[type="date"] { flex: 1 1 120px; width: auto; } }

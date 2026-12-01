@@ -6,8 +6,8 @@ import { int, money, pct, signedPct } from "@/lib/format";
 import { delta } from "@/lib/metrics";
 import { formatDateBr } from "@/lib/dates";
 import {
-  ATTENTION_RULES, attentionReasons, BUDGET_TOLERANCE, daysLabel, fundsLevel, getOverview, levelOfReasons, metricLevels, monthRange,
-  type AttentionLevel, type AttentionReason, type Overview, type OverviewClient,
+  ATTENTION_RULES, attentionReasons, BUDGET_TOLERANCE, daysLabel, fundsLevel, getOverview, levelOfReasons, metricLevels, resolvePeriod,
+  type AttentionLevel, type Period, type AttentionReason, type Overview, type OverviewClient,
 } from "@/lib/overview";
 import { listComments, type CommentDTO } from "@/lib/attention";
 import { ClientThreads, QuickComment } from "@/components/AttentionThreads";
@@ -19,7 +19,7 @@ export const dynamic = "force-dynamic";
 /** Consulta Meta e Google Ads de todos os clientes. */
 export const maxDuration = 120;
 
-type Search = Promise<{ month?: string; refresh?: string }>;
+type Search = Promise<{ month?: string; start?: string; end?: string; refresh?: string }>;
 
 const MONTHS = ["janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro", "novembro", "dezembro"];
 const monthLabel = (m: string) => `${MONTHS[Number(m.slice(5, 7)) - 1]} de ${m.slice(0, 4)}`;
@@ -154,11 +154,11 @@ function MiniStat({ label, value, help, tone }: { label: string; value: string; 
   );
 }
 
-async function Body({ user, monthParam, force, back }: { user: SessionUser; monthParam: string | undefined; force: boolean; back: string }) {
+async function Body({ user, period, force, back }: { user: SessionUser; period: Period; force: boolean; back: string }) {
   let data: Overview;
   let comments: CommentDTO[];
   try {
-    [data, comments] = await Promise.all([getOverview(monthParam, force), listComments()]);
+    [data, comments] = await Promise.all([getOverview(period, force), listComments()]);
   } catch (err) {
     console.error("[overview] falha", err);
     return <div className="card"><p className="error" style={{ margin: 0 }}>⚠ Não foi possível carregar a visão geral.</p></div>;
@@ -219,9 +219,12 @@ async function Body({ user, monthParam, force, back }: { user: SessionUser; mont
   return (
     <>
       <span className="muted small">
-        {monthLabel(data.month)} · {formatDateBr(data.range.start)} a {formatDateBr(data.range.end)}
+        {data.custom ? "Período escolhido" : monthLabel(data.month)} · {formatDateBr(data.range.start)} a {formatDateBr(data.range.end)}
         {data.partialToday ? " (hoje, dia em andamento: sem comparação — amanhã compara os dias completos)" : data.monthFraction < 1 ? " (dias completos, até ontem)" : ""}
-        {data.previousRange && <> · comparado com os mesmos dias do mês anterior: {formatDateBr(data.previousRange.start)} a {formatDateBr(data.previousRange.end)}</>}
+        {data.previousRange && (
+          <> · comparado com {data.custom ? "os mesmos dias imediatamente anteriores" : "os mesmos dias do mês anterior"}:{" "}
+            {formatDateBr(data.previousRange.start)} a {formatDateBr(data.previousRange.end)}</>
+        )}
         {" "}· Meta Ads + Google Ads · consultado às{" "}
         {new Date(data.fetchedAt).toLocaleTimeString("pt-BR", { timeZone: "America/Sao_Paulo", hour: "2-digit", minute: "2-digit" })}
       </span>
@@ -367,11 +370,17 @@ export default async function OverviewPage({ searchParams }: { searchParams: Sea
   const user = await requirePermission("view_overview");
   const sp = await searchParams;
   const today = todayIso();
-  const { month } = monthRange(sp.month, today);
-  const m = month.slice(0, 7);
+  const period = resolvePeriod(sp, today);
+  const m = period.month.slice(0, 7);
   const current = today.slice(0, 7);
   const last = addDays(`${current}-01`, -1).slice(0, 7);
-  const back = `/overview?month=${m}`;
+  const qs = period.custom ? `start=${period.range.start}&end=${period.range.end}` : `month=${m}`;
+  const back = `/overview?${qs}`;
+  // Atalhos por dias: sempre dias completos (até ontem).
+  const yesterday = addDays(today, -1);
+  const lastDays = (n: number) => ({ start: addDays(yesterday, -(n - 1)), end: yesterday });
+  const dayPresets = [{ label: "7 dias", ...lastDays(7) }, { label: "30 dias", ...lastDays(30) }];
+  const isRange = (r: { start: string; end: string }) => period.custom && period.range.start === r.start && period.range.end === r.end;
 
   return (
     <div className="stack overview-page">
@@ -383,20 +392,29 @@ export default async function OverviewPage({ searchParams }: { searchParams: Sea
         </div>
         <div className="overview-head no-print">
           <HideNamesToggle />
-          <div className="seg" role="group" aria-label="Mês">
-            <Link className="btn" href={`/overview?month=${current}`} aria-pressed={m === current}>Mês atual</Link>
-            <Link className="btn" href={`/overview?month=${last}`} aria-pressed={m === last}>Mês passado</Link>
+          <div className="seg" role="group" aria-label="Período">
+            {dayPresets.map((p) => (
+              <Link key={p.label} className="btn" href={`/overview?start=${p.start}&end=${p.end}`} aria-pressed={isRange(p)}>{p.label}</Link>
+            ))}
+            <Link className="btn" href={`/overview?month=${current}`} aria-pressed={!period.custom && m === current}>Mês atual</Link>
+            <Link className="btn" href={`/overview?month=${last}`} aria-pressed={!period.custom && m === last}>Mês passado</Link>
           </div>
           <form action="/overview" className="row" style={{ gap: 6 }}>
             <input type="month" name="month" defaultValue={m} max={current} aria-label="Escolher mês" />
-            <button className="btn" type="submit">Ver</button>
+            <button className="btn" type="submit">Ver mês</button>
           </form>
-          <Link className="btn" href={`/overview?month=${m}&refresh=${Date.now()}`} title="Consultar as plataformas de novo">↻ Atualizar</Link>
+          <form action="/overview" className="row overview-dates" style={{ gap: 6 }}>
+            <input type="date" name="start" required defaultValue={period.range.start} max={today} aria-label="Data inicial" />
+            <span className="muted small">a</span>
+            <input type="date" name="end" required defaultValue={period.range.end} max={today} aria-label="Data final" />
+            <button className="btn" type="submit">Ver dias</button>
+          </form>
+          <Link className="btn" href={`/overview?${qs}&refresh=${Date.now()}`} title="Consultar as plataformas de novo">↻ Atualizar</Link>
         </div>
       </div>
 
-      <Suspense key={`${m}|${sp.refresh ?? ""}`} fallback={<div className="card dash-loading" role="status">Consultando Meta e Google Ads de todos os clientes…</div>}>
-        <Body user={user} monthParam={m} force={Boolean(sp.refresh)} back={back} />
+      <Suspense key={`${qs}|${sp.refresh ?? ""}`} fallback={<div className="card dash-loading" role="status">Consultando Meta e Google Ads de todos os clientes…</div>}>
+        <Body user={user} period={period} force={Boolean(sp.refresh)} back={back} />
       </Suspense>
     </div>
   );
