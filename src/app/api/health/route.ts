@@ -1,7 +1,5 @@
 import { NextResponse } from "next/server";
 import { ensureSchema, lastSchemaError, query } from "@/lib/db";
-import { googleDailySpend } from "@/lib/platforms/google-ads";
-import { addDays, todayIso } from "@/lib/dates";
 import { env } from "@/lib/env";
 
 export const dynamic = "force-dynamic";
@@ -63,19 +61,5 @@ export async function GET() {
   // Ajuste automático do schema: roda (uma vez por instância) e mostra a última falha, se houver.
   await ensureSchema().catch(() => undefined);
   out.schema_error = lastSchemaError;
-  // Google Ads: uma consulta leve (gasto de ontem) num cliente, para ver a mensagem de erro da API.
-  try {
-    const [c] = await query<{ google_ads_customer_id: string }>(
-      "SELECT google_ads_customer_id FROM clients WHERE active AND google_ads_customer_id IS NOT NULL ORDER BY id LIMIT 1",
-    );
-    if (c) {
-      const y = addDays(todayIso(), -1);
-      const t0 = Date.now();
-      await googleDailySpend(c.google_ads_customer_id, { start: y, end: y });
-      out.google_ads = `ok (${Date.now() - t0} ms)`;
-    }
-  } catch (err) {
-    out.google_ads = `erro: ${String((err as Error)?.message ?? err).slice(0, 300)}`;
-  }
   return NextResponse.json(out);
 }
