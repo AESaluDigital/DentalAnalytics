@@ -36,6 +36,29 @@ function CName({ name, alias, strong = true }: { name: string; alias: string; st
   );
 }
 
+/** "Google Ads: <mensagem>" vira um aviso curto e legível com o motivo. */
+function shortError(e: string): string {
+  const i = e.indexOf(": ");
+  const platform = i > 0 ? e.slice(0, i) : "Plataforma";
+  const msg = i > 0 ? e.slice(i + 2) : e;
+  const reason = /expirou|cancelada|expired|revoked|invalid_grant|não conectado/i.test(msg)
+    ? "conexão expirada, reconectar em Integrações"
+    : /cota|quota|RESOURCE_EXHAUSTED|limit/i.test(msg)
+      ? "limite de consultas atingido, volta sozinho"
+      : /permiss|permission|access/i.test(msg)
+        ? "sem permissão na conta"
+        : "não respondeu";
+  return `${platform}: ${reason}`;
+}
+
+function ErrorNote({ errors }: { errors: string[] }) {
+  return (
+    <div className="error small" title={errors.join(" · ")}>
+      {errors.map((e) => <div key={e}>⚠ {shortError(e)}</div>)}
+    </div>
+  );
+}
+
 /** Variação contra o período anterior; "inverse" = cair é bom (CPL). */
 function trend(d: number, inverse: boolean): "good" | "bad" | null {
   return Math.abs(d) < 0.005 ? null : (d > 0) !== inverse ? "good" : "bad";
@@ -279,7 +302,7 @@ async function Body({ user, period, force, back }: { user: SessionUser; period: 
                     <td className="name">
                       {nameCell(c)}
                       <LevelBadge level={levelById.get(c.id) ?? null} />
-                      {c.errors.length > 0 && <div className="error small" title={c.errors.join(" · ")}>⚠ falha ao consultar</div>}
+                      {c.errors.length > 0 && <ErrorNote errors={c.errors} />}
                     </td>
                     <td className="num" data-label="Investimento">{money(c.totals.spend, c.currency)}<CellDelta cur={c.totals.spend} prev={pv?.totals.spend ?? null} /></td>
                     <td className="num" data-label="Cliques">{int(c.totals.clicks)}<CellDelta cur={c.totals.clicks} prev={pv?.totals.clicks ?? null} /></td>
