@@ -129,7 +129,7 @@ function FundsCell({ c }: { c: OverviewClient }) {
           : `Saldo ${money(f.remaining, f.currency)} · gasto médio ${money(f.avgDaily, f.currency)}/dia (7 dias)`;
         return (
           <span key={f.key} className={`funds-chip${lv ? ` level-${lv}` : ""}`} title={title}>
-            <span className="muted">{f.label}</span> {f.days === null ? (f.remaining === null ? "s/ saldo" : "—") : daysLabel(f.days)}
+            <span className="muted">{f.label}</span> {f.days === null ? (f.remaining === null ? "sem limite" : "—") : daysLabel(f.days)}
           </span>
         );
       })}

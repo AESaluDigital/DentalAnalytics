@@ -1073,9 +1073,10 @@ td.cell-bad .cell-delta:not(.good):not(.bad) { color: var(--muted); }
 .btn[disabled] { opacity: 0.55; cursor: not-allowed; pointer-events: none; }
 .comment[aria-busy="true"] { opacity: 0.8; }
 .comment-pop .comment-form textarea { min-height: 96px; }
-/* Telas menores: cada cliente vira um cartão com as métricas em grade (sem rolar para o lado). */
-@media (max-width: 1320px) {
-  .overview-table { overflow: visible; }
+/* Pouco espaço: cada cliente vira um cartão com as métricas em grade (sem rolar para o lado).
+   Usa a largura real da área da tabela (container), então vale com ou sem menu lateral e em qualquer tela. */
+.overview-table { container: ovt / inline-size; overflow: visible; }
+@container ovt (max-width: 1360px) {
   .overview-table table, .overview-table tbody { display: block; }
   .overview-table thead { display: none; }
   .overview-table tbody { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 380px), 1fr)); gap: 12px; }
@@ -1095,7 +1096,7 @@ td.cell-bad .cell-delta:not(.good):not(.bad) { color: var(--muted); }
   .overview-table td.name + td { border-top: 0; }
   .overview-table tr > td:nth-child(2) { grid-column: 1; }
 }
-@media (max-width: 520px) { .overview-table tr { grid-template-columns: repeat(2, minmax(0, 1fr)); } .overview-table td.name { grid-column: 1 / -1; } .overview-table td.actions { grid-column: 1 / -1; grid-row: auto; } }
+@container ovt (max-width: 560px) { .overview-table tr { grid-template-columns: repeat(2, minmax(0, 1fr)); } .overview-table td.name { grid-column: 1 / -1; } .overview-table td.actions { grid-column: 1 / -1; grid-row: auto; } }
 /* Comentário compacto: o formulário de resposta não estica o cartão */
 .comment { gap: 8px; padding: 10px 12px; }
 .comment > .reply-form { flex: none; flex-wrap: nowrap; gap: 6px; }
@@ -1157,7 +1158,7 @@ td.cell-warn .cell-delta:not(.good):not(.bad) { color: var(--muted); }
 .funds-chip { white-space: nowrap; font-size: 12.5px; font-weight: 600; }
 .funds-chip.level-warn { color: var(--brand-orange); }
 .funds-chip.level-critical { color: var(--bad); }
-@media (max-width: 1320px) { .funds-cell { align-items: flex-start; } }
+@container ovt (max-width: 1360px) { .funds-cell { align-items: flex-start; } .funds-chip { white-space: normal; } }
 
 /* Orçamento: investimento por período */
 .period-spend { display: flex; flex-direction: column; gap: 10px; padding-top: 4px; }
@@ -1170,3 +1171,26 @@ td.cell-warn .cell-delta:not(.good):not(.bad) { color: var(--muted); }
 .sort-th .sort-arrow { font-size: 10px; color: var(--muted); opacity: 0.6; }
 .sort-th.active { color: var(--accent); }
 .sort-th.active .sort-arrow { color: var(--accent); opacity: 1; }
+
+/* Tabela da visão geral compacta: títulos quebram em duas linhas em vez de empurrar a tabela para fora do card */
+.overview-table th { white-space: normal; line-height: 1.25; vertical-align: bottom; }
+.overview-table th .th-help { display: inline-flex; flex-wrap: wrap; gap: 2px 4px; }
+.overview-table th, .overview-table td { padding: 10px 8px; }
+.overview-table td.name { min-width: 190px; max-width: 240px; }
+.overview-table td.num { white-space: nowrap; }
+.overview-table td.name .badge { white-space: nowrap; }
+
+/* Proteção geral contra conteúdo espremido ou vazando */
+.card { min-width: 0; }
+.kpi-value { overflow-wrap: anywhere; }
+.kpi-delta { overflow-wrap: anywhere; }
+.page-head > div:first-child { min-width: 0; }
+.mini-stat { min-width: 0; }
+.mini-stat strong { overflow-wrap: anywhere; }
+.reason { overflow-wrap: anywhere; }
+.period-spend form input[type="date"] { width: 150px; flex: 0 0 auto; }
+@media (max-width: 640px) {
+  .period-spend form { width: 100%; }
+  .period-spend form input[type="date"] { flex: 1 1 130px; width: auto; }
+  .overview-head input[type="month"] { width: auto; flex: 1 1 160px; }
+}
