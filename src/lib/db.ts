@@ -10,13 +10,35 @@ declare global {
   var __pgPool: Pool | undefined;
 }
 
+/**
+ * Na Vercel, o pooler do Supabase em modo SESSÃO (porta 5432) aceita só 15 conexões ao mesmo tempo, e cada instância
+ * serverless (inclusive as congeladas) segura as suas: o limite estoura e o site para ("max clients reached in
+ * session mode"). No modo TRANSAÇÃO (porta 6543, mesmo endereço) as conexões são compartilhadas — é o indicado
+ * para serverless. Então, rodando na Vercel com o pooler do Supabase, usa a porta 6543.
+ */
+function connectionString(url: string): string {
+  if (!process.env.VERCEL || process.env.DATABASE_POOL_MODE === "session") return url;
+  try {
+    const u = new URL(url);
+    if (u.hostname.endsWith(".pooler.supabase.com") && (u.port === "5432" || u.port === "")) {
+      u.port = "6543";
+      return u.toString();
+    }
+  } catch {
+    /* URL fora do padrão: usa como está */
+  }
+  return url;
+}
+
 function pool(): Pool {
   if (!globalThis.__pgPool) {
     const e = env();
     globalThis.__pgPool = new Pool({
-      connectionString: e.DATABASE_URL,
+      connectionString: connectionString(e.DATABASE_URL),
       ssl: e.DATABASE_SSL === "false" ? undefined : { rejectUnauthorized: e.DATABASE_SSL === "true" },
       max: process.env.VERCEL ? 2 : 10,
+      // Na Vercel, solta logo as conexões paradas (instâncias congeladas não devem segurar vagas do banco).
+      idleTimeoutMillis: process.env.VERCEL ? 5_000 : 10_000,
     });
   }
   return globalThis.__pgPool;
@@ -96,7 +118,9 @@ export function ensureSchema(): Promise<void> {
     }
     try {
       // Nunca segurar o site esperando bloqueio: se demorar, tenta de novo num próximo acesso.
-      await client.query("SET lock_timeout = '3s'");
+      // Tudo numa transação (SET LOCAL): funciona também no pooler em modo transação do Supabase.
+      await client.query("BEGIN");
+      await client.query("SET LOCAL lock_timeout = '3s'");
       if (missing.cols.includes("permissions")) await client.query("ALTER TABLE users ADD COLUMN IF NOT EXISTS permissions TEXT[]");
       if (missing.cols.includes("pending")) await client.query("ALTER TABLE users ADD COLUMN IF NOT EXISTS pending BOOLEAN NOT NULL DEFAULT FALSE");
       if (missing.tables.includes("sellbot_connections")) await client.query(`CREATE TABLE IF NOT EXISTS sellbot_connections (
@@ -129,11 +153,12 @@ export function ensureSchema(): Promise<void> {
         await client.query("ALTER TABLE clients ADD COLUMN IF NOT EXISTS report_template_id INTEGER REFERENCES report_templates(id) ON DELETE SET NULL");
       }
       if (missing.cols.includes("template")) await client.query("ALTER TABLE reports ADD COLUMN IF NOT EXISTS template JSONB");
+      await client.query("COMMIT");
     } catch (err) {
+      await client.query("ROLLBACK").catch(() => undefined);
       console.error("[db] não foi possível garantir o schema", err);
       schemaReady = undefined; // tenta de novo no próximo acesso
     } finally {
-      await client.query("RESET lock_timeout").catch(() => undefined);
       client.release();
     }
   })();
