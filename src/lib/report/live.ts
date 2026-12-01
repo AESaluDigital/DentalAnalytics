@@ -1,40 +1,29 @@
 import "server-only";
 import { buildReportData } from "./build";
 import { sellbotStamp } from "../platforms/sellbot";
+import { dropSnapshots, getSnapshot } from "../snapshots";
 import type { ClientRow, DateRange, ReportData } from "../types";
 
 /**
- * Dados ao vivo para o dashboard. Um cache curto em memória evita estourar limites
- * das APIs quando várias pessoas abrem o mesmo cliente/período; "Atualizar agora" ignora o cache.
+ * Dados ao vivo para o dashboard, salvos no banco e compartilhados: abrir o mesmo cliente/período devolve na hora
+ * a última consulta; passados 10 minutos, atualiza em segundo plano. "Atualizar agora" consulta na hora.
+ * A chave inclui as contas vinculadas: mudar uma conta gera dados novos.
  */
-const TTL_MS = 3 * 60_000;
-const MAX_ENTRIES = 200;
-const cache = new Map<string, { at: number; data: Promise<ReportData> }>();
-
 export async function getLiveData(
   client: ClientRow,
   range: DateRange,
   force = false,
-): Promise<{ data: ReportData; fetchedAt: number }> {
-  const key = [client.id, client.meta_ad_account_id, client.meta_conversion_action, client.google_ads_customer_id,
+): Promise<{ data: ReportData; fetchedAt: number; refreshing: boolean }> {
+  const key = ["live", "v1", client.id, client.meta_ad_account_id, client.meta_conversion_action, client.google_ads_customer_id,
     client.ga4_property_id, range.start, range.end, await sellbotStamp(client.id).catch(() => "-")].join("|");
-  const hit = cache.get(key);
-  if (!force && hit && Date.now() - hit.at < TTL_MS) {
-    return { data: await hit.data, fetchedAt: hit.at };
-  }
-
-  const at = Date.now();
-  const promise = buildReportData(client, range);
-  cache.set(key, { at, data: promise });
-  if (cache.size > MAX_ENTRIES) cache.delete(cache.keys().next().value!);
-
-  const data = await promise;
-  // Falhas não ficam em cache: a próxima abertura tenta de novo.
-  if ([data.meta, data.googleAds, data.ga4, data.sellbot].some((r) => r?.status === "error")) cache.delete(key);
-  return { data, fetchedAt: at };
+  return getSnapshot(key, () => buildReportData(client, range), {
+    force,
+    // Falha em alguma plataforma: vale só 1 minuto (tenta de novo logo).
+    isPartial: (d) => [d.meta, d.googleAds, d.ga4, d.sellbot].some((r) => r?.status === "error"),
+  });
 }
 
-/** Limpa o cache de um cliente (ex.: depois de conectar/alterar a Sellbot). */
+/** Limpa os dados salvos de um cliente (ex.: depois de conectar/alterar a Sellbot). */
 export function clearLiveCache(clientId: number): void {
-  for (const k of cache.keys()) if (k.startsWith(`${clientId}|`)) cache.delete(k);
+  void dropSnapshots(`live|v1|${clientId}|`);
 }

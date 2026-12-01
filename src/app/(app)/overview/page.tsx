@@ -227,6 +227,7 @@ async function Body({ user, period, force, back }: { user: SessionUser; period: 
         )}
         {" "}· Meta Ads + Google Ads · consultado às{" "}
         {new Date(data.fetchedAt).toLocaleTimeString("pt-BR", { timeZone: "America/Sao_Paulo", hour: "2-digit", minute: "2-digit" })}
+        {data.refreshing ? " · buscando dados novos em segundo plano (recarregue em alguns segundos)" : " · atualizado a cada 10 minutos"}
       </span>
 
       <div className="kpi-grid overview-kpis">

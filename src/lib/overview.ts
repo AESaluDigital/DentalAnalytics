@@ -8,6 +8,7 @@ import { googleAccountBudget, googleDailySpend, googleTotals } from "./platforms
 import { demoGoogleAds, demoMeta } from "./platforms/demo";
 import { PlatformError } from "./platforms/http";
 import { EMPTY_ADS, ratio, sumAds } from "./metrics";
+import { getSnapshot } from "./snapshots";
 import type { AccountFunds, AdsTotals, ClientRow, DateRange } from "./types";
 
 /**
@@ -94,6 +95,8 @@ export interface Overview {
   custom: boolean;
   previousAverages: { conversionRate: number | null; cpl: number | null };
   fetchedAt: number;
+  /** Mostrando a versão salva enquanto a nova é buscada em segundo plano. */
+  refreshing?: boolean;
 }
 
 /** Tolerância do investimento em relação ao orçamento: ±10%. */
@@ -153,8 +156,6 @@ export function comparisonRange(range: DateRange): DateRange {
 }
 
 const CLIENT_COLS = "id, name, meta_ad_account_id, meta_conversion_action, google_ads_customer_id, ga4_property_id, active";
-const TTL_MS = 10 * 60_000;
-const cache = new Map<string, { at: number; data: Promise<Overview> }>();
 
 const errText = (err: unknown, platform: string) =>
   err instanceof PlatformError ? `${platform}: ${err.message}` : `${platform}: erro inesperado`;
@@ -330,22 +331,18 @@ async function build({ month, range, prevRange, fraction, partialToday, custom }
   };
 }
 
+/**
+ * Visão geral salva no banco (compartilhada): abre na hora com a última versão e, passados 10 minutos,
+ * atualiza em segundo plano. "Atualizar" (force) consulta Meta e Google na hora.
+ */
 export async function getOverview(period: Period, force = false): Promise<Overview> {
-  const key = `${period.range.start}|${period.range.end}|${period.prevRange?.start ?? "-"}`;
-  const hit = cache.get(key);
-  if (!force && hit && Date.now() - hit.at < TTL_MS) return hit.data;
-  const data = build(period);
-  cache.set(key, { at: Date.now(), data });
-  if (cache.size > 24) cache.delete(cache.keys().next().value!);
-  try {
-    const out = await data;
-    // Falhas de alguma plataforma não ficam em cache por 10 minutos.
-    if (out.clients.some((c) => c.errors.length)) cache.set(key, { at: Date.now() - TTL_MS + 60_000, data });
-    return out;
-  } catch (err) {
-    cache.delete(key);
-    throw err;
-  }
+  const key = `overview|v1|${period.range.start}|${period.range.end}|${period.prevRange?.start ?? "-"}`;
+  const snap = await getSnapshot(key, () => build(period), {
+    force,
+    // Alguma plataforma falhou: vale só 1 minuto.
+    isPartial: (o) => o.clients.some((c) => c.errors.length > 0),
+  });
+  return { ...snap.data, fetchedAt: snap.fetchedAt, refreshing: snap.refreshing };
 }
 
 const daysLabel = (d: number) => (d < 1 ? "menos de 1 dia" : `${Math.floor(d)} dia${Math.floor(d) === 1 ? "" : "s"}`);

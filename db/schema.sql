@@ -134,3 +134,13 @@ CREATE TABLE IF NOT EXISTS report_templates (
 ALTER TABLE clients ADD COLUMN IF NOT EXISTS report_template_id INTEGER REFERENCES report_templates(id) ON DELETE SET NULL;
 -- Cópia do modelo usado na geração (o relatório não muda se o modelo for editado depois).
 ALTER TABLE reports ADD COLUMN IF NOT EXISTS template JSONB;
+
+-- Dados da Meta/Google ja consultados (Visao geral e dashboard), compartilhados por todos os acessos.
+-- Vencidos (10 min) sao atualizados em segundo plano; refreshing_at = trava de atualizacao.
+CREATE TABLE IF NOT EXISTS data_snapshots (
+  key            TEXT PRIMARY KEY,
+  data           JSONB NOT NULL,
+  partial        BOOLEAN NOT NULL DEFAULT FALSE,
+  fetched_at     TIMESTAMPTZ NOT NULL DEFAULT now(),
+  refreshing_at  TIMESTAMPTZ
+);

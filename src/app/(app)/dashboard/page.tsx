@@ -81,13 +81,14 @@ async function LiveData({ client, start, end, force, canExport, canManage, canEd
   } catch (err) {
     return <SectionError title="Dados do período" err={err} />;
   }
-  const { data, fetchedAt } = live;
+  const { data, fetchedAt, refreshing } = live;
   return (
     <>
       <div className="row between no-print">
         <span className="muted small">
           Dados consultados nas plataformas às{" "}
           {new Date(fetchedAt).toLocaleTimeString("pt-BR", { timeZone: "America/Sao_Paulo" })}
+          {refreshing ? " · buscando dados novos em segundo plano (recarregue em alguns segundos)" : " · atualizados a cada 10 minutos"}
         </span>
         <div className="row">
           {canEditClient && (

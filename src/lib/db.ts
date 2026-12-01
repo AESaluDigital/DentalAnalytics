@@ -95,12 +95,12 @@ export function ensureSchema(): Promise<void> {
              OR (table_name = 'clients' AND column_name = 'report_template_id') OR (table_name = 'reports' AND column_name = 'template'))
          UNION ALL
          SELECT 'table', table_name FROM information_schema.tables
-           WHERE table_schema = current_schema() AND table_name IN ('sellbot_connections', 'client_budgets', 'attention_comments', 'attention_replies', 'notifications', 'report_templates')`,
+           WHERE table_schema = current_schema() AND table_name IN ('sellbot_connections', 'client_budgets', 'attention_comments', 'attention_replies', 'notifications', 'report_templates', 'data_snapshots')`,
       );
       const have = new Set(rows.map((r) => `${r.kind}:${r.name}`));
       missing = {
         cols: ["permissions", "pending", "report_template_id", "template"].filter((c) => !have.has(`col:${c}`)),
-        tables: ["sellbot_connections", "client_budgets", "attention_comments", "attention_replies", "notifications", "report_templates"].filter((t) => !have.has(`table:${t}`)),
+        tables: ["sellbot_connections", "client_budgets", "attention_comments", "attention_replies", "notifications", "report_templates", "data_snapshots"].filter((t) => !have.has(`table:${t}`)),
       };
     } catch (err) {
       console.error("[db] não foi possível verificar o schema", err);
@@ -153,6 +153,12 @@ export function ensureSchema(): Promise<void> {
         await client.query("ALTER TABLE clients ADD COLUMN IF NOT EXISTS report_template_id INTEGER REFERENCES report_templates(id) ON DELETE SET NULL");
       }
       if (missing.cols.includes("template")) await client.query("ALTER TABLE reports ADD COLUMN IF NOT EXISTS template JSONB");
+      if (missing.tables.includes("data_snapshots")) await client.query(`CREATE TABLE IF NOT EXISTS data_snapshots (
+        key TEXT PRIMARY KEY,
+        data JSONB NOT NULL,
+        partial BOOLEAN NOT NULL DEFAULT FALSE,
+        fetched_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+        refreshing_at TIMESTAMPTZ)`);
       await client.query("COMMIT");
     } catch (err) {
       await client.query("ROLLBACK").catch(() => undefined);
