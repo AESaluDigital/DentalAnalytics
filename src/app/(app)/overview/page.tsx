@@ -12,6 +12,7 @@ import {
 import { listComments, type CommentDTO } from "@/lib/attention";
 import { ClientThreads, QuickComment } from "@/components/AttentionThreads";
 import HideNamesToggle from "@/components/HideNamesToggle";
+import DataFreshness from "@/components/DataFreshness";
 import InfoTip from "@/components/InfoTip";
 import { METRIC_HELP } from "@/lib/metric-help";
 
@@ -225,10 +226,9 @@ async function Body({ user, period, force, back }: { user: SessionUser; period: 
           <> · comparado com {data.custom ? "os mesmos dias imediatamente anteriores" : "os mesmos dias do mês anterior"}:{" "}
             {formatDateBr(data.previousRange.start)} a {formatDateBr(data.previousRange.end)}</>
         )}
-        {" "}· Meta Ads + Google Ads · consultado às{" "}
-        {new Date(data.fetchedAt).toLocaleTimeString("pt-BR", { timeZone: "America/Sao_Paulo", hour: "2-digit", minute: "2-digit" })}
-        {data.refreshing ? " · buscando dados novos em segundo plano (recarregue em alguns segundos)" : " · atualizado a cada 10 minutos"}
+        {" "}· Meta Ads + Google Ads
       </span>
+      <DataFreshness fetchedAt={data.fetchedAt} refreshing={Boolean(data.refreshing)} />
 
       <div className="kpi-grid overview-kpis">
         <div className="kpi"><span className="kpi-label">Investimento total</span><span className="kpi-value">{money(sum.spend)}</span>

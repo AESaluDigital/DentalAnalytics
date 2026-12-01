@@ -18,6 +18,7 @@ export async function getLiveData(
     client.ga4_property_id, range.start, range.end, await sellbotStamp(client.id).catch(() => "-")].join("|");
   return getSnapshot(key, () => buildReportData(client, range), {
     force,
+    spec: { kind: "live", clientId: client.id, range },
     // Falha em alguma plataforma: vale só 1 minuto (tenta de novo logo).
     isPartial: (d) => [d.meta, d.googleAds, d.ga4, d.sellbot].some((r) => r?.status === "error"),
   });

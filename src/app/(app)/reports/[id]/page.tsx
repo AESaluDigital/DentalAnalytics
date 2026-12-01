@@ -103,9 +103,13 @@ export default async function ReportPage({ params }: { params: Promise<{ id: str
         </p>
       )}
 
-      {template && (
-        <p className="muted small no-print" style={{ margin: 0 }}>Gerado com o modelo <strong>{(r.template as { name?: string }).name ?? "personalizado"}</strong>.</p>
-      )}
+      <p className="data-freshness muted small no-print" style={{ margin: 0 }}>
+        <span className="fresh-dot fixed" aria-hidden />
+        Relatório salvo: números fixos de quando foi gerado (
+        {new Date(r.data.generatedAt).toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo", day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" })}
+        ){template ? <> com o modelo <strong>{(r.template as { name?: string }).name ?? "personalizado"}</strong></> : null}. Para dados de agora, abra o{" "}
+        <Link href={`/dashboard?client=${r.client_id}&start=${r.data.range.start}&end=${r.data.range.end}`}>dashboard</Link>, que se atualiza a cada 15 min.
+      </p>
 
       {!r.analysis && template?.sections.analysis !== false && (
         <p className="muted no-print">

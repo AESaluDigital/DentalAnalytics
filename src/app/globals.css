@@ -1211,3 +1211,11 @@ td.cell-warn .cell-delta:not(.good):not(.bad) { color: var(--muted); }
 /* Visão geral: período por dias */
 .overview-dates input[type="date"] { width: 150px; }
 @media (max-width: 640px) { .overview-dates { width: 100%; } .overview-dates input[type="date"] { flex: 1 1 120px; width: auto; } }
+
+/* Linha "Dados de HH:MM · atualizam sozinhos a cada 15 min" (todas as telas de relatório) */
+.data-freshness { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.fresh-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--good); flex: none; box-shadow: 0 0 0 3px color-mix(in srgb, var(--good) 22%, transparent); }
+.fresh-dot.busy { background: var(--brand-orange); box-shadow: 0 0 0 3px color-mix(in srgb, var(--brand-orange) 25%, transparent); animation: fresh-pulse 1.2s ease-in-out infinite; }
+.fresh-dot.fixed { background: var(--muted); box-shadow: none; }
+@keyframes fresh-pulse { 50% { opacity: 0.35; } }
+@media (prefers-reduced-motion: reduce) { .fresh-dot.busy { animation: none; } }

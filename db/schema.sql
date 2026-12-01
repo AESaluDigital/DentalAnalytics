@@ -146,3 +146,6 @@ CREATE TABLE IF NOT EXISTS data_snapshots (
 );
 -- Quanto tempo levou montar cada busca (diagnostico de lentidao).
 ALTER TABLE data_snapshots ADD COLUMN IF NOT EXISTS build_ms INTEGER;
+-- Agendador (a cada 15 min): como refazer a busca (spec) e quando a tela foi usada pela ultima vez (read_at).
+ALTER TABLE data_snapshots ADD COLUMN IF NOT EXISTS spec JSONB;
+ALTER TABLE data_snapshots ADD COLUMN IF NOT EXISTS read_at TIMESTAMPTZ;

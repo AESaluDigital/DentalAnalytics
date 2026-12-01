@@ -96,14 +96,14 @@ export function ensureSchema(): Promise<void> {
         `SELECT 'col' AS kind, column_name AS name FROM information_schema.columns
            WHERE table_schema = current_schema() AND ((table_name = 'users' AND column_name IN ('permissions', 'pending'))
              OR (table_name = 'clients' AND column_name = 'report_template_id') OR (table_name = 'reports' AND column_name = 'template')
-             OR (table_name = 'data_snapshots' AND column_name = 'build_ms'))
+             OR (table_name = 'data_snapshots' AND column_name IN ('build_ms', 'spec', 'read_at')))
          UNION ALL
          SELECT 'table', table_name FROM information_schema.tables
            WHERE table_schema = current_schema() AND table_name IN ('sellbot_connections', 'client_budgets', 'attention_comments', 'attention_replies', 'notifications', 'report_templates', 'data_snapshots')`,
       );
       const have = new Set(rows.map((r) => `${r.kind}:${r.name}`));
       missing = {
-        cols: ["permissions", "pending", "report_template_id", "template", "build_ms"].filter((c) => !have.has(`col:${c}`)),
+        cols: ["permissions", "pending", "report_template_id", "template", "build_ms", "spec", "read_at"].filter((c) => !have.has(`col:${c}`)),
         tables: ["sellbot_connections", "client_budgets", "attention_comments", "attention_replies", "notifications", "report_templates", "data_snapshots"].filter((t) => !have.has(`table:${t}`)),
       };
     } catch (err) {
@@ -166,6 +166,8 @@ export function ensureSchema(): Promise<void> {
         fetched_at TIMESTAMPTZ NOT NULL DEFAULT now(),
         refreshing_at TIMESTAMPTZ)`);
       if (missing.cols.includes("build_ms")) await client.query("ALTER TABLE data_snapshots ADD COLUMN IF NOT EXISTS build_ms INTEGER");
+      if (missing.cols.includes("spec")) await client.query("ALTER TABLE data_snapshots ADD COLUMN IF NOT EXISTS spec JSONB");
+      if (missing.cols.includes("read_at")) await client.query("ALTER TABLE data_snapshots ADD COLUMN IF NOT EXISTS read_at TIMESTAMPTZ");
       await client.query("COMMIT");
     } catch (err) {
       await client.query("ROLLBACK").catch(() => undefined);

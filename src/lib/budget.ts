@@ -84,7 +84,7 @@ export async function saveBudgets(
 const message = (err: unknown, platform: string) =>
   err instanceof PlatformError ? err.message : `Erro inesperado ao consultar ${platform}.`;
 
-export async function getBudgetData(client: ClientRow): Promise<BudgetData> {
+export async function getBudgetData(client: ClientRow, force = false): Promise<BudgetData & { fetchedAt: number | null }> {
   const today = todayIso();
   const month = monthStart(today);
   const range = { start: month, end: today };
@@ -121,7 +121,7 @@ export async function getBudgetData(client: ClientRow): Promise<BudgetData> {
       error: null,
     });
     return {
-      month, today, daysInMonth: daysIn(month), totalBudget: budgets.get("total") ?? null,
+      month, today, daysInMonth: daysIn(month), totalBudget: budgets.get("total") ?? null, fetchedAt: null,
       platforms: [
         ...(client.meta_ad_account_id ? [demo("meta", "Meta Ads", demoMeta(client.meta_ad_account_id, "lead", range, prev).daily)] : []),
         ...(client.google_ads_customer_id ? [demo("google", "Google Ads", demoGoogleAds(client.google_ads_customer_id, range, prev).daily)] : []),
@@ -137,7 +137,7 @@ export async function getBudgetData(client: ClientRow): Promise<BudgetData> {
       platform("google", "Google Ads", client.google_ads_customer_id, (id) => googleDailySpend(id, range), googleAccountBudget),
     ]);
     return list.filter((p): p is BudgetPlatform => p !== null);
-  }, { isPartial: (list) => list.some((p) => p.error !== null) });
+  }, { force, isPartial: (list) => list.some((p) => p.error !== null), spec: { kind: "budget", clientId: client.id } });
 
   return {
     month,
@@ -145,6 +145,7 @@ export async function getBudgetData(client: ClientRow): Promise<BudgetData> {
     daysInMonth: daysIn(month),
     platforms: snap.data.map((p) => ({ ...p, budget: budgets.get(p.key) ?? null })),
     totalBudget: budgets.get("total") ?? null,
+    fetchedAt: snap.fetchedAt,
   };
 }
 

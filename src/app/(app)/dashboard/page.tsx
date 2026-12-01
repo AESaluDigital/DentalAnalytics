@@ -8,6 +8,7 @@ import { hasSellbot } from "@/lib/platforms/sellbot";
 import DashboardToolbar from "@/components/DashboardToolbar";
 import ReportView from "@/components/report/ReportView";
 import BudgetSection from "@/components/BudgetSection";
+import DataFreshness from "@/components/DataFreshness";
 import { getBudgetData } from "@/lib/budget";
 import type { ClientRow, PlatformResult, ReportData } from "@/lib/types";
 
@@ -85,11 +86,7 @@ async function LiveData({ client, start, end, force, canExport, canManage, canEd
   return (
     <>
       <div className="row between no-print">
-        <span className="muted small">
-          Dados consultados nas plataformas às{" "}
-          {new Date(fetchedAt).toLocaleTimeString("pt-BR", { timeZone: "America/Sao_Paulo" })}
-          {refreshing ? " · buscando dados novos em segundo plano (recarregue em alguns segundos)" : " · atualizados a cada 10 minutos"}
-        </span>
+        <DataFreshness fetchedAt={fetchedAt} refreshing={refreshing} source="Meta, Google, GA4 e Sellbot" />
         <div className="row">
           {canEditClient && (
             <Link className="btn" href={`/clients/${client.id}/edit`}>✎ Editar cliente</Link>

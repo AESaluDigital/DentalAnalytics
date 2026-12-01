@@ -356,6 +356,7 @@ export async function getOverview(period: Period, force = false): Promise<Overvi
   const key = `overview|v1|${period.range.start}|${period.range.end}|${period.prevRange?.start ?? "-"}`;
   const snap = await getSnapshot(key, () => build(period), {
     force,
+    spec: { kind: "overview", period },
     // Alguma plataforma falhou: vale só 1 minuto.
     isPartial: (o) => o.clients.some((c) => c.errors.length > 0),
   });
