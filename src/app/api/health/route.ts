@@ -17,7 +17,7 @@ export async function GET() {
     out.db = "erro";
     out.code = code(err);
     // Mensagem do Postgres/Supabase (ex.: limite de conexões do pooler); senhas e endereços são removidos.
-    out.message = String((err as Error)?.message ?? "").replace(/postgres(ql)?://S+/gi, "[url]").replace(/passwordS*/gi, "[...]").slice(0, 300);
+    out.message = String((err as Error)?.message ?? "").replace(/postgres(ql)?:\/\/\S+/gi, "[url]").replace(/password\S*/gi, "[...]").slice(0, 300);
     return NextResponse.json(out, { status: 503 });
   }
   try {
