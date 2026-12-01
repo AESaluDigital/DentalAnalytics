@@ -1173,8 +1173,9 @@ td.cell-warn .cell-delta:not(.good):not(.bad) { color: var(--muted); }
 .sort-th.active .sort-arrow { color: var(--accent); opacity: 1; }
 
 /* Tabela da visão geral compacta: títulos quebram em duas linhas em vez de empurrar a tabela para fora do card */
-.overview-table th { white-space: normal; line-height: 1.25; vertical-align: bottom; }
-.overview-table th .th-help { display: inline-flex; flex-wrap: wrap; gap: 2px 4px; }
+.overview-table th { white-space: nowrap; line-height: 1.25; vertical-align: middle; }
+.overview-table th .th-help { display: inline-flex; flex-wrap: nowrap; align-items: center; gap: 4px; }
+.overview-table th.num .th-help { justify-content: flex-end; width: 100%; }
 .overview-table th, .overview-table td { padding: 10px 8px; }
 .overview-table td.name { min-width: 190px; max-width: 240px; }
 .overview-table td.num { white-space: nowrap; }
