@@ -1,0 +1,23 @@
+# Atualiza os dados da Meta/Google do site a cada 15 minutos (mesmo sem ninguém com o site aberto).
+# O site só refaz as buscas vencidas das telas usadas nas últimas 24 h; chamar de novo não gasta cota a mais.
+name: Atualizar dados (15 min)
+
+on:
+  schedule:
+    - cron: "*/15 * * * *"
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - name: Chamar o agendador do site
+        env:
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+        run: |
+          auth=()
+          if [ -n "$CRON_SECRET" ]; then auth=(-H "Authorization: Bearer $CRON_SECRET"); fi
+          curl -sS --fail-with-body --max-time 320 "${auth[@]}" https://dental-analytics.vercel.app/api/cron/refresh
