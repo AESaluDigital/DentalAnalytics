@@ -1,8 +1,8 @@
 "use client";
 
-import { useMemo, useState } from "react";
-import { saveBudgetAction } from "@/lib/actions/budget";
-import type { BudgetData, BudgetPlatform } from "@/lib/budget";
+import { useMemo, useState, useTransition } from "react";
+import { periodSpendAction, saveBudgetAction } from "@/lib/actions/budget";
+import type { BudgetData, BudgetPlatform, PeriodSpend } from "@/lib/budget";
 import { addDays, eachDay, formatDateBr } from "@/lib/dates";
 import { money, pct } from "@/lib/format";
 import { METRIC_HELP, type MetricKey } from "@/lib/metric-help";
@@ -66,7 +66,7 @@ function AccountFundsBlock({ platforms, showLabels, today }: { platforms: Budget
         }
         const f = fundsDays(p);
         const real = avg7(p);
-        const usedPct = a.limit && a.spent !== null ? a.spent / a.limit : null;
+        const monthSpent = p.daily.reduce((t, d) => t + d.spend, 0);
         const end = f && f.days >= 1 ? formatDateBr(addDays(today, Math.floor(f.days))).slice(0, 5) : null;
         const byBudget = a.dailyBudget ? a.remaining / a.dailyBudget : null;
         const tone = f ? daysTone(f.days) : undefined;
@@ -75,8 +75,8 @@ function AccountFundsBlock({ platforms, showLabels, today }: { platforms: Budget
             {showLabels && <strong className="funds-label">{p.label}</strong>}
             <div className="kpi-grid">
               <Stat label="Saldo disponível" help="accountRemaining" value={money(a.remaining, p.currency)}
-                tone={tone === "good" ? undefined : tone}
-                note={a.limit ? `de ${money(a.limit, p.currency)}${usedPct !== null ? ` · ${pct(usedPct)} gasto` : ""}` : undefined} />
+                tone={tone === "good" ? undefined : tone} note="hoje, na conta de anúncios" />
+              <Stat label="Gasto no mês atual" help="spentMtd" value={money(monthSpent, p.currency)} note={`do dia 1 até hoje`} />
               <Stat label="Gasto médio diário" help="dailyPace" value={money(real, p.currency)} note="últimos 7 dias" />
               {a.dailyBudget !== null && (
                 <Stat label="Orçamento diário total" help="dailyBudgetTotal" value={money(a.dailyBudget, p.currency)} note="campanhas ativas" />
@@ -88,14 +88,86 @@ function AccountFundsBlock({ platforms, showLabels, today }: { platforms: Budget
                   f?.by === "budget" ? "calculado pelo orçamento diário" : null,
                 ].filter(Boolean).join(" · ")} />
             </div>
-            {usedPct !== null && (
-              <div className="budget-bar" role="img" aria-label={`${pct(usedPct)} do orçamento da conta já gasto`}>
-                <span className={tone === "bad" ? "over" : undefined} style={{ width: `${Math.min(usedPct, 1) * 100}%` }} />
-              </div>
-            )}
           </div>
         );
       })}
+    </div>
+  );
+}
+
+function periodPresets(today: string) {
+  const y = addDays(today, -1);
+  const month = `${today.slice(0, 8)}01`;
+  const lastEnd = addDays(month, -1);
+  return [
+    { key: "month", label: "Mês atual", start: month, end: today },
+    { key: "7", label: "Últimos 7 dias", start: addDays(y, -6), end: y },
+    { key: "30", label: "Últimos 30 dias", start: addDays(y, -29), end: y },
+    { key: "last", label: "Mês passado", start: `${lastEnd.slice(0, 8)}01`, end: lastEnd },
+    { key: "90", label: "Últimos 90 dias", start: addDays(y, -89), end: y },
+    { key: "year", label: "Este ano", start: `${today.slice(0, 4)}-01-01`, end: today },
+  ];
+}
+
+/** Investimento em qualquer período (o restante do bloco é sempre o mês atual). */
+function PeriodSpendBlock({ clientId, today, current }: { clientId: number; today: string; current: PeriodSpend[] }) {
+  const presets = periodPresets(today);
+  const [range, setRange] = useState({ start: presets[0].start, end: presets[0].end });
+  const [result, setResult] = useState<{ range: { start: string; end: string }; rows: PeriodSpend[] }>({ range, rows: current });
+  const [error, setError] = useState<string | null>(null);
+  const [pending, start] = useTransition();
+
+  const load = (r: { start: string; end: string }) => {
+    setRange(r);
+    setError(null);
+    if (r.start === presets[0].start && r.end === presets[0].end) {
+      setResult({ range: r, rows: current });
+      return;
+    }
+    start(async () => {
+      const res = await periodSpendAction(clientId, r.start, r.end).catch(() => null);
+      if (res?.ok) setResult({ range: r, rows: res.data });
+      else setError(res?.error ?? "Não foi possível consultar o período.");
+    });
+  };
+
+  const rows = result.rows;
+  const currency = rows[0]?.currency ?? "BRL";
+  const total = rows.reduce((a, r) => a + r.spend, 0);
+  const days = eachDay(result.range).length;
+  const valid = range.start <= range.end && range.end <= today;
+
+  return (
+    <div className="period-spend">
+      <div className="row between">
+        <h3 className="chart-title" style={{ margin: 0 }}>Investimento por período</h3>
+        <span className="muted small">{formatDateBr(result.range.start)} a {formatDateBr(result.range.end)} · {days} dia{days === 1 ? "" : "s"}</span>
+      </div>
+      <div className="row no-print" style={{ gap: 8 }}>
+        <div className="seg" role="group" aria-label="Período do investimento">
+          {presets.map((p) => (
+            <button key={p.key} type="button" className="btn" disabled={pending}
+              aria-pressed={range.start === p.start && range.end === p.end} onClick={() => load({ start: p.start, end: p.end })}>
+              {p.label}
+            </button>
+          ))}
+        </div>
+        <form className="row" style={{ gap: 6 }} onSubmit={(e) => { e.preventDefault(); if (valid) load(range); }}>
+          <input type="date" value={range.start} max={range.end} aria-label="Início" disabled={pending}
+            onChange={(e) => setRange((r) => ({ ...r, start: e.target.value }))} />
+          <input type="date" value={range.end} min={range.start} max={today} aria-label="Fim" disabled={pending}
+            onChange={(e) => setRange((r) => ({ ...r, end: e.target.value }))} />
+          <button className="btn" type="submit" disabled={pending || !valid}>{pending ? "Consultando…" : "Ver"}</button>
+        </form>
+      </div>
+      {error && <p className="error small" style={{ margin: 0 }}>{error}</p>}
+      <div className={`kpi-grid${pending ? " is-loading" : ""}`} aria-busy={pending}>
+        {rows.length > 1 && <Stat label="Investido no período" help="spendTotal" value={money(total, currency)} note={`média de ${money(total / days, currency)}/dia`} />}
+        {rows.map((r) => (
+          <Stat key={r.key} label={r.label} help="spend" value={r.error ? "—" : money(r.spend, r.currency)}
+            note={r.error ? `⚠ ${r.error}` : rows.length > 1 ? (total > 0 ? `${pct(r.spend / total)} do total` : undefined) : `média de ${money(r.spend / days, r.currency)}/dia`} />
+        ))}
+      </div>
     </div>
   );
 }
@@ -228,6 +300,9 @@ export default function BudgetSection({
           tone={diff === null ? undefined : diff > 0 ? "bad" : "good"}
           note={diff === null ? undefined : diff > 0 ? `${money(diff, currency)} acima do orçamento` : `${money(-diff, currency)} abaixo do orçamento`} />
       </div>
+
+      <PeriodSpendBlock clientId={clientId} today={data.today}
+        current={data.platforms.map((p) => ({ key: p.key, label: p.label, currency: p.currency, spend: p.daily.reduce((a, d) => a + d.spend, 0), error: p.error }))} />
 
       <AccountFundsBlock platforms={picked} showLabels={data.platforms.length > 1} today={data.today} />
 

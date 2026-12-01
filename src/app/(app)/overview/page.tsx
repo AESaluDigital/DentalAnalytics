@@ -5,7 +5,10 @@ import { todayIso, addDays } from "@/lib/dates";
 import { int, money, pct, signedPct } from "@/lib/format";
 import { delta } from "@/lib/metrics";
 import { formatDateBr } from "@/lib/dates";
-import { attentionReasons, BUDGET_TOLERANCE, getOverview, monthRange, type AttentionReason, type Overview, type OverviewClient } from "@/lib/overview";
+import {
+  ATTENTION_RULES, attentionReasons, BUDGET_TOLERANCE, daysLabel, fundsLevel, getOverview, levelOfReasons, metricLevels, monthRange,
+  type AttentionLevel, type AttentionReason, type Overview, type OverviewClient,
+} from "@/lib/overview";
 import { listComments, type CommentDTO } from "@/lib/attention";
 import { ClientThreads, QuickComment } from "@/components/AttentionThreads";
 import HideNamesToggle from "@/components/HideNamesToggle";
@@ -105,6 +108,35 @@ function paceText(c: OverviewClient) {
   );
 }
 
+const LEVEL_LABEL: Record<AttentionLevel, string> = { warn: "atenção", critical: "crítico" };
+
+function LevelBadge({ level }: { level: AttentionLevel | null }) {
+  if (!level) return null;
+  return <span className={`badge level-${level}`}>{LEVEL_LABEL[level]}</span>;
+}
+
+const levelClass = (l: AttentionLevel | null) => (l === "critical" ? " cell-bad" : l === "warn" ? " cell-warn" : "");
+
+/** Dias de saldo de cada canal (Meta / Google), com a cor do nível. */
+function FundsCell({ c }: { c: OverviewClient }) {
+  if (!c.funds.length) return <span className="muted">—</span>;
+  return (
+    <div className="funds-cell">
+      {c.funds.map((f) => {
+        const lv = fundsLevel(f);
+        const title = f.remaining === null
+          ? f.text ?? "A conta não informa saldo"
+          : `Saldo ${money(f.remaining, f.currency)} · gasto médio ${money(f.avgDaily, f.currency)}/dia (7 dias)`;
+        return (
+          <span key={f.key} className={`funds-chip${lv ? ` level-${lv}` : ""}`} title={title}>
+            <span className="muted">{f.label}</span> {f.days === null ? (f.remaining === null ? "s/ saldo" : "—") : daysLabel(f.days)}
+          </span>
+        );
+      })}
+    </div>
+  );
+}
+
 /* ---------- Corpo (dados ao vivo) ---------- */
 
 function MiniStat({ label, value, help, tone }: { label: string; value: string; help?: keyof typeof METRIC_HELP; tone?: "bad" }) {
@@ -141,13 +173,17 @@ async function Body({ user, monthParam, force, back }: { user: SessionUser; mont
 
   const attention = data.clients
     .map((c) => {
-      const reasons: AttentionReason[] = attentionReasons(c, data.averages, fmt);
+      const reasons: AttentionReason[] = attentionReasons(c, fmt);
       const open = openByClient.get(c.id) ?? [];
-      if (open.length) reasons.push({ key: "comment", text: `${open.length} comentário(s) em aberto` });
-      return { c, reasons, open, closed: closedByClient.get(c.id) ?? [] };
+      if (open.length) reasons.push({ key: "comment", level: "warn", text: `${open.length} comentário(s) em aberto` });
+      return { c, reasons, level: levelOfReasons(reasons), open, closed: closedByClient.get(c.id) ?? [] };
     })
     .filter((x) => x.reasons.length > 0)
-    .sort((a, b) => b.open.length - a.open.length || b.reasons.length - a.reasons.length || b.c.totals.spend - a.c.totals.spend);
+    .sort((a, b) =>
+      Number(b.level === "critical") - Number(a.level === "critical") ||
+      b.open.length - a.open.length || b.reasons.length - a.reasons.length || b.c.totals.spend - a.c.totals.spend);
+  const levelById = new Map(attention.map((x) => [x.c.id, x.level]));
+  const critical = attention.filter((x) => x.level === "critical").length;
 
   const sum = data.clients.reduce(
     (a, c) => ({ spend: a.spend + c.totals.spend, conv: a.conv + c.totals.conversions, clicks: a.clicks + c.totals.clicks }),
@@ -155,8 +191,12 @@ async function Body({ user, monthParam, force, back }: { user: SessionUser; mont
   );
   // Anterior só com os clientes que responderam nos dois períodos (comparação justa).
   const both = data.clients.filter((c) => c.previous && c.errors.length === 0);
-  const prevSum = both.reduce((a, c) => ({ spend: a.spend + c.previous!.totals.spend, conv: a.conv + c.previous!.totals.conversions }), { spend: 0, conv: 0 });
-  const curBoth = both.reduce((a, c) => ({ spend: a.spend + c.totals.spend, conv: a.conv + c.totals.conversions }), { spend: 0, conv: 0 });
+  const prevSum = both.reduce((a, c) => ({
+    spend: a.spend + c.previous!.totals.spend, conv: a.conv + c.previous!.totals.conversions, clicks: a.clicks + c.previous!.totals.clicks,
+  }), { spend: 0, conv: 0, clicks: 0 });
+  const curBoth = both.reduce((a, c) => ({
+    spend: a.spend + c.totals.spend, conv: a.conv + c.totals.conversions, clicks: a.clicks + c.totals.clicks,
+  }), { spend: 0, conv: 0, clicks: 0 });
   const avg = data.averages;
   const pavg = data.previousAverages;
   const vs = "vs. anterior";
@@ -181,14 +221,17 @@ async function Body({ user, monthParam, force, back }: { user: SessionUser; mont
         <div className="kpi"><span className="kpi-label">Investimento total</span><span className="kpi-value">{money(sum.spend)}</span>
           <Delta cur={curBoth.spend} prev={prevSum.spend} label={vs} />
           <span className="kpi-delta"><span className="muted">{data.clients.filter((c) => c.totals.spend > 0).length} clientes com investimento</span></span></div>
+        <div className="kpi"><span className="kpi-label">Cliques</span><span className="kpi-value">{int(sum.clicks)}</span>
+          <Delta cur={curBoth.clicks} prev={prevSum.clicks} label={vs} /></div>
         <div className="kpi"><span className="kpi-label">Conversões</span><span className="kpi-value">{int(sum.conv)}</span>
           <Delta cur={curBoth.conv} prev={prevSum.conv} label={vs} /></div>
-        <div className="kpi"><span className="kpi-label">CPL médio<InfoTip label="CPL médio" text="Média simples do CPL dos clientes com investimento no período (cada cliente pesa igual). É a régua do ponto de atenção." /></span>
+        <div className="kpi"><span className="kpi-label">CPL médio<InfoTip label="CPL médio" text={`Média simples do CPL dos clientes com investimento no período (cada cliente pesa igual). Ponto de atenção: CPL acima de ${money(ATTENTION_RULES.cpl.warn)}.`} /></span>
           <span className="kpi-value">{money(avg.cpl)}</span><Delta cur={avg.cpl} prev={pavg.cpl} inverse label={vs} /></div>
-        <div className="kpi"><span className="kpi-label">% conversão média<InfoTip label="% conversão média" text="Média simples da taxa de conversão (conversões ÷ cliques) dos clientes com investimento no período. É a régua do ponto de atenção." /></span>
+        <div className="kpi"><span className="kpi-label">% conversão média<InfoTip label="% conversão média" text={`Média simples da taxa de conversão (conversões ÷ cliques) dos clientes com investimento no período. Ponto de atenção: abaixo de ${pct(ATTENTION_RULES.conversionRate.warn, 0)}.`} /></span>
           <span className="kpi-value">{pct(avg.conversionRate)}</span><Delta cur={avg.conversionRate} prev={pavg.conversionRate} label={vs} /></div>
         <div className={`kpi${attention.length ? " kpi-tone-warn" : ""}`}><span className="kpi-label">Em ponto de atenção</span>
-          <span className="kpi-value">{int(attention.length)}</span><span className="kpi-delta"><span className="muted">de {data.clients.length} clientes</span></span></div>
+          <span className="kpi-value">{int(attention.length)}</span>
+          <span className="kpi-delta"><span className={critical ? "error" : "muted"}>{critical} crítico{critical === 1 ? "" : "s"}</span><span className="muted"> · de {data.clients.length} clientes</span></span></div>
       </div>
 
       {/* ---------- Todos os clientes ---------- */}
@@ -200,6 +243,7 @@ async function Body({ user, monthParam, force, back }: { user: SessionUser; mont
               <tr>
                 <Th label="Cliente" num={false} />
                 <Th label="Investimento" help="spendTotal" />
+                <Th label="Cliques" help="clicks" />
                 <Th label="Conversões" help="conversions" />
                 <Th label="CPL" help="cpl" />
                 <Th label="CPC" help="cpc" />
@@ -207,31 +251,33 @@ async function Body({ user, monthParam, force, back }: { user: SessionUser; mont
                 <Th label="% conversão" help="conversionRate" />
                 <Th label="ROAS" help="roas" />
                 <Th label="vs. orçado" />
+                <Th label="Dias de saldo" help="daysOfFunds" />
                 <th aria-label="Ações" />
               </tr>
             </thead>
             <tbody>
               {data.clients.map((c) => {
                 const k = c.kpis;
-                const has = c.totals.spend > 0;
-                const crBad = has && avg.conversionRate !== null && (k.conversionRate ?? 0) < avg.conversionRate;
-                const cplBad = has && avg.cpl !== null && (k.cpl === null || k.cpl > avg.cpl);
+                const lv = metricLevels(c);
                 const openN = openByClient.get(c.id)?.length ?? 0;
                 const pv = c.errors.length ? null : c.previous;
                 return (
                   <tr key={c.id}>
                     <td className="name">
                       {nameCell(c)}
+                      <LevelBadge level={levelById.get(c.id) ?? null} />
                       {c.errors.length > 0 && <div className="error small" title={c.errors.join(" · ")}>⚠ falha ao consultar</div>}
                     </td>
                     <td className="num" data-label="Investimento">{money(c.totals.spend, c.currency)}<CellDelta cur={c.totals.spend} prev={pv?.totals.spend ?? null} /></td>
+                    <td className="num" data-label="Cliques">{int(c.totals.clicks)}<CellDelta cur={c.totals.clicks} prev={pv?.totals.clicks ?? null} /></td>
                     <td className="num" data-label="Conversões">{int(c.totals.conversions)}<CellDelta cur={c.totals.conversions} prev={pv?.totals.conversions ?? null} /></td>
-                    <td className={`num${cplBad ? " cell-bad" : ""}`} data-label="CPL">{money(k.cpl, c.currency)}<CellDelta cur={k.cpl} prev={pv?.kpis.cpl ?? null} inverse /></td>
+                    <td className={`num${levelClass(lv.cpl)}`} data-label="CPL">{money(k.cpl, c.currency)}<CellDelta cur={k.cpl} prev={pv?.kpis.cpl ?? null} inverse /></td>
                     <td className="num" data-label="CPC">{money(k.cpc, c.currency)}<CellDelta cur={k.cpc} prev={pv?.kpis.cpc ?? null} inverse /></td>
                     <td className="num" data-label="% cliques">{pct(k.ctr, 2)}<CellDelta cur={k.ctr} prev={pv?.kpis.ctr ?? null} /></td>
-                    <td className={`num${crBad ? " cell-bad" : ""}`} data-label="% conversão">{pct(k.conversionRate, 2)}<CellDelta cur={k.conversionRate} prev={pv?.kpis.conversionRate ?? null} /></td>
+                    <td className={`num${levelClass(lv.conversion)}`} data-label="% conversão">{pct(k.conversionRate, 2)}<CellDelta cur={k.conversionRate} prev={pv?.kpis.conversionRate ?? null} /></td>
                     <td className="num" data-label="ROAS">{k.roas === null || k.roas < 0.01 ? "—" : `${k.roas.toLocaleString("pt-BR", { maximumFractionDigits: 2 })}x`}</td>
                     <td className="num" data-label="vs. orçado">{paceText(c)}</td>
+                    <td className="num" data-label="Dias de saldo"><FundsCell c={c} /></td>
                     <td className="actions">
                       <div className="overview-actions">
                         <button type="button" className="btn icon icon-btn-svg" popoverTarget={`comentar-${c.id}`}
@@ -255,32 +301,40 @@ async function Body({ user, monthParam, force, back }: { user: SessionUser; mont
         </div>
         <p className="muted small" style={{ margin: 0 }}>
           Investimento e conversões somam Meta Ads e Google Ads. “vs. orçado” compara o investimento com o orçamento do mês proporcional aos dias
-          {data.monthFraction < 1 ? " já passados" : ""}. Destaques em vermelho ficam piores que a média dos clientes.
+          {data.monthFraction < 1 ? " já passados" : ""}. Dias de saldo: saldo de hoje na conta ÷ gasto médio dos últimos 7 dias, por canal.
+          Amarelo = ponto de atenção; vermelho = crítico.
         </p>
       </section>
       {/* ---------- Pontos de atenção ---------- */}
       <section className="card stack" id="atencao">
         <div className="row between">
           <h2 style={{ margin: 0 }}>Pontos de atenção</h2>
-          <span className="muted small">
-            Regras: % conversão abaixo da média · CPL acima da média · investimento fora de ±{pct(BUDGET_TOLERANCE, 0)} do orçado · comentário em aberto
+          <span className="muted small level-legends">
+            <span className="level-legend"><LevelBadge level="warn" /> CPL &gt; {money(ATTENTION_RULES.cpl.warn)} · conversão &lt; {pct(ATTENTION_RULES.conversionRate.warn, 0)} ·
+              fora de ±{pct(BUDGET_TOLERANCE, 0)} do orçado · saldo ≤ {ATTENTION_RULES.fundsDays.warn} dias · comentário em aberto</span>
+            <span className="level-legend"><LevelBadge level="critical" /> CPL &gt; {money(ATTENTION_RULES.cpl.critical)} ou sem conversões · conversão &lt; {pct(ATTENTION_RULES.conversionRate.critical, 0)} ·
+              fora de ±{pct(ATTENTION_RULES.budget.critical, 0)} do orçado · saldo ≤ {ATTENTION_RULES.fundsDays.critical} dias</span>
           </span>
         </div>
         {attention.length === 0 ? (
           <p className="muted" style={{ margin: 0 }}>Nenhum cliente em ponto de atenção. 🎉</p>
         ) : (
           <div className="attention-list">
-            {attention.map(({ c, reasons, open, closed }) => (
-              <article key={c.id} id={`atencao-${c.id}`} className="attention-card">
+            {attention.map(({ c, reasons, level, open, closed }) => (
+              <article key={c.id} id={`atencao-${c.id}`} className={`attention-card level-${level}`}>
                 <div className="row between" style={{ flexWrap: "nowrap", alignItems: "flex-start" }}>
                   {nameCell(c)}
-                  {canDash && <Link className="btn" href={dashHref(c.id)}>Dashboard →</Link>}
+                  <div className="row" style={{ flexWrap: "nowrap", gap: 8 }}>
+                    <LevelBadge level={level} />
+                    {canDash && <Link className="btn" href={dashHref(c.id)}>Dashboard →</Link>}
+                  </div>
                 </div>
                 <ul className="reasons">
-                  {reasons.map((r) => <li key={r.key} className={`reason reason-${r.key}`}>{r.text}</li>)}
+                  {reasons.map((r) => <li key={r.key} className={`reason reason-${r.key} level-${r.level}`}>{r.text}</li>)}
                 </ul>
                 <div className="mini-stats">
                   <MiniStat label="Investimento" value={money(c.totals.spend, c.currency)} />
+                  <MiniStat label="Cliques" value={int(c.totals.clicks)} />
                   <MiniStat label="% conversão" help="conversionRate" value={pct(c.kpis.conversionRate)}
                     tone={reasons.some((r) => r.key === "conversion") ? "bad" : undefined} />
                   <MiniStat label="CPL" help="cpl" value={money(c.kpis.cpl, c.currency)} tone={reasons.some((r) => r.key === "cpl") ? "bad" : undefined} />

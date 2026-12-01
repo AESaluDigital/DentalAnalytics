@@ -1137,3 +1137,36 @@ td.cell-bad .cell-delta:not(.good):not(.bad) { color: var(--muted); }
 .tpl-preview-card { font-size: 12.5px; color: var(--muted); }
 .tpl-preview-card b { color: var(--ink-2); margin-right: 6px; }
 .template-card h2 { margin-bottom: 12px; }
+
+/* Visão geral: níveis de ponto de atenção (atenção = laranja, crítico = vermelho) e dias de saldo */
+.overview-kpis { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+@media (max-width: 1100px) { .overview-kpis { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (max-width: 640px) { .overview-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+td.cell-warn { color: var(--brand-orange); font-weight: 700; }
+td.cell-warn .cell-delta:not(.good):not(.bad) { color: var(--muted); }
+.badge.level-warn { background: color-mix(in srgb, var(--brand-orange) 14%, transparent); color: var(--brand-orange); border-color: color-mix(in srgb, var(--brand-orange) 40%, transparent); font-weight: 700; }
+.badge.level-critical { background: color-mix(in srgb, var(--bad) 14%, transparent); color: var(--bad); border-color: color-mix(in srgb, var(--bad) 40%, transparent); font-weight: 700; }
+.overview-table td.name .badge.level-warn, .overview-table td.name .badge.level-critical { margin-top: 4px; }
+.reason.level-warn:not(.reason-comment) { background: color-mix(in srgb, var(--brand-orange) 10%, transparent); color: var(--brand-orange); border-color: color-mix(in srgb, var(--brand-orange) 35%, transparent); }
+.attention-card.level-critical { border-color: color-mix(in srgb, var(--bad) 45%, var(--border)); box-shadow: inset 3px 0 0 var(--bad); }
+.attention-card.level-warn { box-shadow: inset 3px 0 0 var(--brand-orange); }
+.level-legends { display: flex; flex-direction: column; gap: 4px; align-items: flex-end; text-align: right; }
+.level-legend .badge { margin-right: 4px; }
+@media (max-width: 900px) { .level-legends { align-items: flex-start; text-align: left; } }
+.funds-cell { display: flex; flex-direction: column; gap: 3px; align-items: flex-end; }
+.funds-chip { white-space: nowrap; font-size: 12.5px; font-weight: 600; }
+.funds-chip.level-warn { color: var(--brand-orange); }
+.funds-chip.level-critical { color: var(--bad); }
+@media (max-width: 1320px) { .funds-cell { align-items: flex-start; } }
+
+/* Orçamento: investimento por período */
+.period-spend { display: flex; flex-direction: column; gap: 10px; padding-top: 4px; }
+.period-spend input[type="date"] { width: 160px; }
+.kpi-grid.is-loading { opacity: 0.55; transition: opacity 0.15s; }
+
+/* Leads: cabeçalhos ordenáveis (como no Google/Meta Ads) */
+.sort-th { display: inline-flex; align-items: center; gap: 4px; color: inherit; white-space: nowrap; }
+.sort-th:hover { color: var(--accent); text-decoration: none; }
+.sort-th .sort-arrow { font-size: 10px; color: var(--muted); opacity: 0.6; }
+.sort-th.active { color: var(--accent); }
+.sort-th.active .sort-arrow { color: var(--accent); opacity: 1; }

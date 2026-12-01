@@ -3,7 +3,10 @@ import Link from "next/link";
 import { can, requirePermission } from "@/lib/auth";
 import { query } from "@/lib/db";
 import { addDays, daysBetween, formatDateBr, isIsoDate, todayIso } from "@/lib/dates";
-import { fetchSellbotLeads, fetchSellbotLeadsByPeriod, listSellbotConnections, type SellbotLead } from "@/lib/platforms/sellbot";
+import {
+  fetchSellbotLeads, fetchSellbotLeadsByPeriod, LEAD_SORT_KEYS, leadSortValue, listSellbotConnections, sortLeads,
+  type LeadSort, type LeadSortKey, type SellbotLead,
+} from "@/lib/platforms/sellbot";
 import { PlatformError } from "@/lib/platforms/http";
 
 export const dynamic = "force-dynamic";
@@ -11,7 +14,35 @@ export const maxDuration = 60;
 
 const PER_PAGE = 25;
 
-type Search = Promise<{ client?: string; q?: string; page?: string; start?: string; end?: string; all?: string }>;
+type Search = Promise<{ client?: string; q?: string; page?: string; start?: string; end?: string; all?: string; sort?: string; dir?: string }>;
+
+/** Primeiro clique como no Google/Meta Ads: data do mais recente; textos de A a Z. */
+const FIRST_DIR: Partial<Record<LeadSortKey, "asc" | "desc">> = { date: "desc" };
+
+function resolveSort(sp: { sort?: string; dir?: string }): LeadSort {
+  const key = (LEAD_SORT_KEYS as readonly string[]).includes(sp.sort ?? "") ? (sp.sort as LeadSortKey) : "date";
+  const dir = sp.dir === "asc" || sp.dir === "desc" ? sp.dir : FIRST_DIR[key] ?? "asc";
+  return { key, dir };
+}
+
+/** Cabeçalho que ordena ao clicar; clicar de novo inverte (▲ crescente · ▼ decrescente). */
+function SortTh({ label, k, sort, base }: { label: string; k: LeadSortKey; sort: LeadSort; base: URLSearchParams }) {
+  const active = sort.key === k;
+  const first = FIRST_DIR[k] ?? "asc";
+  const dir = active ? (sort.dir === "asc" ? "desc" : "asc") : first;
+  const u = new URLSearchParams(base);
+  u.delete("page");
+  u.set("sort", k);
+  u.set("dir", dir);
+  return (
+    <th aria-sort={active ? (sort.dir === "asc" ? "ascending" : "descending") : undefined}>
+      <Link href={`/leads?${u}`} className={`sort-th${active ? " active" : ""}`} scroll={false}
+        title={`Ordenar por ${label} (${dir === "asc" ? "crescente / A→Z" : "decrescente / Z→A"})`}>
+        {label}<span className="sort-arrow" aria-hidden>{active ? (sort.dir === "asc" ? "▲" : "▼") : "↕"}</span>
+      </Link>
+    </th>
+  );
+}
 type Range = { start: string; end: string };
 
 /** Período pedido; sem datas válidas = últimos 30 dias. "all=1" = todos os leads, sem período. */
@@ -98,12 +129,16 @@ function LeadRow({ l }: { l: SellbotLead }) {
   );
 }
 
-async function LeadsTable({ clientId, q, page, range, base }: { clientId: number; q: string; page: number; range: Range | null; base: URLSearchParams }) {
+async function LeadsTable({ clientId, q, page, range, base, sort }: {
+  clientId: number; q: string; page: number; range: Range | null; base: URLSearchParams; sort: LeadSort;
+}) {
   let res: Awaited<ReturnType<typeof fetchSellbotLeads>>;
   try {
     res = range
-      ? await fetchSellbotLeadsByPeriod(clientId, { page, limit: PER_PAGE, range, search: q || undefined })
+      ? await fetchSellbotLeadsByPeriod(clientId, { page, limit: PER_PAGE, range, search: q || undefined, sort })
       : await fetchSellbotLeads(clientId, { page, limit: PER_PAGE, search: q || undefined });
+    // Sem período a Sellbot pagina sozinha: aí a ordenação vale para a página aberta.
+    if (res && !range) res = { ...res, leads: sortLeads(res.leads, sort, leadSortValue) };
   } catch (err) {
     return (
       <div className="card">
@@ -115,11 +150,17 @@ async function LeadsTable({ clientId, q, page, range, base }: { clientId: number
   }
   if (!res) return <div className="card"><p className="muted" style={{ margin: 0 }}>Este cliente não tem Sellbot conectada.</p></div>;
 
+  const sorted = new URLSearchParams(base);
+  if (sort.key !== "date" || sort.dir !== "desc") {
+    sorted.set("sort", sort.key);
+    sorted.set("dir", sort.dir);
+  }
   const pageUrl = (n: number) => {
-    const u = new URLSearchParams(base);
+    const u = new URLSearchParams(sorted);
     u.set("page", String(n));
     return `/leads?${u}`;
   };
+  const th = (label: string, k: LeadSortKey) => <SortTh label={label} k={k} sort={sort} base={base} />;
   const partial = res.leads.filter((l) => l.partial).length;
 
   return (
@@ -135,6 +176,11 @@ async function LeadsTable({ clientId, q, page, range, base }: { clientId: number
             style={page >= res.pages ? { pointerEvents: "none", opacity: 0.5 } : undefined}>Próxima →</Link>
         </div>
       </div>
+      {!range && sort.key !== "date" && (
+        <p className="muted small" style={{ margin: 0 }}>
+          Em “Todos” a ordenação vale para esta página. Escolha um período para ordenar todos os leads de uma vez.
+        </p>
+      )}
       {partial > 0 && (
         <p className="muted small" style={{ margin: 0 }}>
           ⚠ {partial} lead(s) sem detalhe (UTMs) nesta página — a Sellbot não respondeu a tempo. Atualize para tentar de novo.
@@ -147,20 +193,20 @@ async function LeadsTable({ clientId, q, page, range, base }: { clientId: number
           <table>
             <thead>
               <tr>
-                <th>Entrada</th>
-                <th>Nome</th>
-                <th>Telefone</th>
+                {th("Entrada", "date")}
+                {th("Nome", "name")}
+                {th("Telefone", "phone")}
                 <th>E-mail</th>
-                <th>Canal</th>
-                <th>utm_source</th>
-                <th>utm_medium</th>
-                <th>utm_campaign</th>
-                <th>utm_content</th>
-                <th>utm_term</th>
-                <th>Meta (campanha › conjunto › anúncio)</th>
-                <th>Funil</th>
-                <th>Responsável</th>
-                <th>Tags</th>
+                {th("Canal", "channel")}
+                {th("utm_source", "source")}
+                {th("utm_medium", "medium")}
+                {th("utm_campaign", "campaign")}
+                {th("utm_content", "content")}
+                {th("utm_term", "term")}
+                {th("Meta (campanha › conjunto › anúncio)", "meta")}
+                {th("Funil", "funnel")}
+                {th("Responsável", "owner")}
+                {th("Tags", "tags")}
               </tr>
             </thead>
             <tbody>
@@ -180,6 +226,7 @@ export default async function LeadsPage({ searchParams }: { searchParams: Search
   const page = Math.max(1, Math.min(Number(sp.page) || 1, 10_000));
   const today = todayIso();
   const range = resolveRange(sp, today);
+  const sort = resolveSort(sp);
 
   const connections = await listSellbotConnections();
   const clients = (await query<{ id: number; name: string }>("SELECT id, name FROM clients WHERE active ORDER BY lower(name)"))
@@ -222,7 +269,8 @@ export default async function LeadsPage({ searchParams }: { searchParams: Search
           <span className="eyebrow">CRM Sellbot</span>
           <h1>Leads</h1>
           <p className="muted small" style={{ margin: "4px 0 0" }}>
-            O que chegou para o cliente, do mais recente ao mais antigo, com contato, origem (UTMs e anúncio da Meta) e situação no funil.
+            O que chegou para o cliente, com contato, origem (UTMs e anúncio da Meta) e situação no funil. Clique no título de uma coluna para
+            ordenar (e de novo para inverter) e juntar os leads iguais.
           </p>
         </div>
       </div>
@@ -250,10 +298,10 @@ export default async function LeadsPage({ searchParams }: { searchParams: Search
       </div>
 
       <Suspense
-        key={`${clientId}|${q}|${page}|${range ? `${range.start}|${range.end}` : "all"}`}
+        key={`${clientId}|${q}|${page}|${range ? `${range.start}|${range.end}` : "all"}|${sort.key}|${sort.dir}`}
         fallback={<div className="card dash-loading" role="status">Buscando leads na Sellbot…</div>}
       >
-        <LeadsTable clientId={clientId} q={q} page={page} range={range} base={base} />
+        <LeadsTable clientId={clientId} q={q} page={page} range={range} base={base} sort={sort} />
       </Suspense>
     </div>
   );

@@ -31,7 +31,7 @@ export async function loginAction(_prev: LoginState, form: FormData): Promise<Lo
     };
   }
 
-  await createSession(res.user);
+  await createSession(res.user, form.get("remember") === "on");
   redirect(homeFor(res.user));
 }
 

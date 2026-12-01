@@ -9,6 +9,8 @@ import { ALL_PERMISSIONS, DEFAULT_PERMISSIONS, isPermission, type Permission } f
 
 const COOKIE = "session";
 const SESSION_HOURS = 10;
+/** "Manter conectado": sessão de 30 dias, sem pedir a senha de novo nesse período. */
+const REMEMBER_DAYS = 30;
 
 export interface SessionUser {
   id: number;
@@ -76,11 +78,12 @@ export async function verifyCredentials(login: string, password: string): Promis
   return { ok: true, user: toSession(row) };
 }
 
-export async function createSession(user: SessionUser): Promise<void> {
+export async function createSession(user: SessionUser, remember = false): Promise<void> {
+  const seconds = remember ? REMEMBER_DAYS * 86_400 : SESSION_HOURS * 3600;
   const token = await new SignJWT({ uid: user.id })
     .setProtectedHeader({ alg: "HS256" })
     .setIssuedAt()
-    .setExpirationTime(`${SESSION_HOURS}h`)
+    .setExpirationTime(`${seconds}s`)
     .sign(key());
 
   const jar = await cookies();
@@ -89,7 +92,7 @@ export async function createSession(user: SessionUser): Promise<void> {
     secure: process.env.NODE_ENV === "production",
     sameSite: "lax",
     path: "/",
-    maxAge: SESSION_HOURS * 3600,
+    maxAge: seconds,
   });
 }
 

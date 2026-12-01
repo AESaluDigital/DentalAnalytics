@@ -490,9 +490,63 @@ async function periodRows(clientId: number, token: string, range: DateRange): Pr
 const digits = (v: string) => v.replace(/\D/g, "");
 const fold = (v: string) => v.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
 
+/** Colunas da tela Leads que podem ser ordenadas. */
+export const LEAD_SORT_KEYS = ["date", "name", "phone", "channel", "source", "medium", "campaign", "content", "term", "meta", "funnel", "owner", "tags"] as const;
+export type LeadSortKey = (typeof LEAD_SORT_KEYS)[number];
+export interface LeadSort { key: LeadSortKey; dir: "asc" | "desc" }
+
+const STATUS_ORDER = { open: "1", won: "2", lost: "3" } as const;
+
+/** Valor de ordenação de um lead (o mesmo para a lista do período e para uma página já montada). */
+export function leadSortValue(l: SellbotLead, key: LeadSortKey): string {
+  switch (key) {
+    case "date": return l.dateAdded ?? l.dateUpdated ?? "";
+    case "name": return l.name === "(sem nome)" ? "" : l.name;
+    case "phone": return digits(l.phone ?? "");
+    case "channel": return l.channel ?? "";
+    case "source": return l.utm.source ?? "";
+    case "medium": return l.utm.medium ?? "";
+    case "campaign": return l.utm.campaign ?? l.campaign ?? "";
+    case "content": return l.utm.content ?? "";
+    case "term": return l.utm.term ?? "";
+    case "meta": return [l.meta.campaign, l.meta.adset, l.meta.ad].filter(Boolean).join(" › ");
+    case "funnel": return l.deal ? `${l.deal.pipeline} › ${STATUS_ORDER[l.deal.status]} ${l.deal.stage ?? ""}` : "";
+    case "owner": return l.owner ?? "";
+    case "tags": return [...l.tags].sort().join(", ");
+  }
+}
+
+const collator = new Intl.Collator("pt-BR", { numeric: true, sensitivity: "base" });
+
+/** Ordena como no Google/Meta Ads; vazios sempre no fim, empate mantém o mais recente primeiro. */
+export function sortLeads<T>(list: T[], sort: LeadSort, value: (x: T, k: LeadSortKey) => string): T[] {
+  const sign = sort.dir === "asc" ? 1 : -1;
+  return [...list].sort((a, b) => {
+    const va = value(a, sort.key);
+    const vb = value(b, sort.key);
+    if (!va || !vb) return va === vb ? 0 : va ? -1 : 1;
+    const c = collator.compare(va, vb) * sign;
+    return c !== 0 ? c : collator.compare(value(b, "date"), value(a, "date"));
+  });
+}
+
+/** Lead "da listagem" a partir do negócio (sem o detalhe), usado para ordenar o período inteiro antes de paginar. */
+function dealLead(r: PeriodRow): SellbotLead {
+  const d = r.deal;
+  const ch = clean(d.deal_source_channel);
+  return {
+    ...toLead({ id: r.leadId, first_name: d.lead_name, phone: d.lead_phone, lead_owner_name: d.deal_owner_name, tags: d.deal_tags ?? [], campaign: d.lead_campaign }, null),
+    channel: ch ? CHANNEL[ch] ?? ch : null,
+    dateAdded: d.deal_date_added ?? null,
+    utm: { source: clean(d.utm_source), medium: clean(d.utm_medium), campaign: clean(d.utm_campaign), content: clean(d.utm_content), term: clean(d.utm_term) },
+    meta: { campaign: clean(d.meta_campaign_name), adset: clean(d.meta_adset_name), ad: clean(d.meta_ad_name), form: clean(d.meta_form_name) },
+    deal: { pipeline: r.pipeline, stage: r.stage, status: r.status },
+  };
+}
+
 export async function fetchSellbotLeadsByPeriod(
   clientId: number,
-  opts: { page: number; limit: number; range: DateRange; search?: string },
+  opts: { page: number; limit: number; range: DateRange; search?: string; sort?: LeadSort },
 ): Promise<{ leads: SellbotLead[]; total: number; pages: number } | null> {
   const conn = await getSellbotConnection(clientId);
   if (!conn) return null;
@@ -505,6 +559,12 @@ export async function fetchSellbotLeadsByPeriod(
     rows = rows.filter(({ deal: d }) =>
       (d.lead_name && fold(d.lead_name).includes(f)) || (n.length >= 4 && d.lead_phone && digits(d.lead_phone).includes(n)),
     );
+  }
+
+  // Ordenação vale para o período inteiro (antes de paginar), para juntar os iguais.
+  if (opts.sort && !(opts.sort.key === "date" && opts.sort.dir === "desc")) {
+    const value = new Map(rows.map((r) => [r, dealLead(r)]));
+    rows = sortLeads(rows, opts.sort, (r, k) => leadSortValue(value.get(r)!, k));
   }
 
   const pages = Math.max(1, Math.ceil(rows.length / opts.limit));

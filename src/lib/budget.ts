@@ -146,3 +146,41 @@ export async function getBudgetData(client: ClientRow): Promise<BudgetData> {
 export function monthEnd(month: string): string {
   return addDays(month, daysIn(month) - 1);
 }
+
+export interface PeriodSpend {
+  key: BudgetKey;
+  label: string;
+  currency: string;
+  spend: number;
+  error: string | null;
+}
+
+/** Investimento de cada plataforma num período qualquer (filtro de período do bloco de orçamento). */
+export async function spendByPeriod(client: ClientRow, range: { start: string; end: string }): Promise<PeriodSpend[]> {
+  const sum = (d: { spend: number }[]) => d.reduce((a, x) => a + x.spend, 0);
+  if (env().DEMO_MODE === "true") {
+    const prev = previousRange(range);
+    return [
+      ...(client.meta_ad_account_id
+        ? [{ key: "meta" as const, label: "Meta Ads", currency: "BRL", spend: sum(demoMeta(client.meta_ad_account_id, "lead", range, prev).daily), error: null }]
+        : []),
+      ...(client.google_ads_customer_id
+        ? [{ key: "google" as const, label: "Google Ads", currency: "BRL", spend: sum(demoGoogleAds(client.google_ads_customer_id, range, prev).daily), error: null }]
+        : []),
+    ];
+  }
+  const one = async (key: BudgetKey, label: string, id: string | null, fn: (id: string) => Promise<{ currency: string; daily: { spend: number }[] }>) => {
+    if (!id) return null;
+    try {
+      const r = await fn(id);
+      return { key, label, currency: r.currency, spend: sum(r.daily), error: null };
+    } catch (err) {
+      return { key, label, currency: "BRL", spend: 0, error: message(err, label) };
+    }
+  };
+  const list = await Promise.all([
+    one("meta", "Meta Ads", client.meta_ad_account_id, (id) => metaDailySpend(id, range)),
+    one("google", "Google Ads", client.google_ads_customer_id, (id) => googleDailySpend(id, range)),
+  ]);
+  return list.filter((x): x is PeriodSpend => x !== null);
+}

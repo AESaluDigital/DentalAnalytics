@@ -3,12 +3,12 @@ import { ensureSchema, query } from "./db";
 import { addDays, previousRange, todayIso } from "./dates";
 import { env } from "./env";
 import { listSellbotConnections } from "./platforms/sellbot";
-import { metaTotals } from "./platforms/meta";
-import { googleTotals } from "./platforms/google-ads";
+import { metaAccountFunds, metaDailySpend, metaTotals } from "./platforms/meta";
+import { googleAccountBudget, googleDailySpend, googleTotals } from "./platforms/google-ads";
 import { demoGoogleAds, demoMeta } from "./platforms/demo";
 import { PlatformError } from "./platforms/http";
 import { EMPTY_ADS, ratio, sumAds } from "./metrics";
-import type { AdsTotals, ClientRow, DateRange } from "./types";
+import type { AccountFunds, AdsTotals, ClientRow, DateRange } from "./types";
 
 /**
  * Visão geral da carteira: métricas básicas de mídia (Meta + Google Ads) de todos os clientes ativos no mês,
@@ -38,12 +38,46 @@ export interface OverviewClient {
   pace: number | null;
   /** Mesmas métricas no período anterior (null = não foi possível consultar). */
   previous: { totals: AdsTotals; kpis: OverviewClient["kpis"] } | null;
+  /** Saldo de hoje em cada conta de anúncios e quantos dias ele dura no ritmo atual. */
+  funds: ChannelFunds[];
 }
 
+export interface ChannelFunds {
+  key: "meta" | "google";
+  label: string;
+  currency: string;
+  /** Saldo disponível informado pela conta (null = a conta não informa / sem limite). */
+  remaining: number | null;
+  /** Gasto médio diário dos últimos 7 dias completos. */
+  avgDaily: number;
+  /** Dias de saldo: saldo ÷ gasto médio (ou ÷ orçamento diário sem gasto recente); null = não dá para calcular. */
+  days: number | null;
+  /** Texto da conta quando não há saldo numérico (ex.: cartão de crédito). */
+  text: string | null;
+}
+
+export type AttentionLevel = "warn" | "critical";
+
 export interface AttentionReason {
-  key: "conversion" | "cpl" | "budget" | "comment";
+  key: "conversion" | "cpl" | "budget" | "funds" | "comment";
+  level: AttentionLevel;
   text: string;
 }
+
+/**
+ * Regras fixas do ponto de atenção, em dois níveis: atenção e crítico.
+ * Mudar aqui muda a Visão geral inteira (tabela, lista e legenda).
+ */
+export const ATTENTION_RULES = {
+  /** CPL acima de R$ 40 = atenção; acima de R$ 60 = crítico. */
+  cpl: { warn: 40, critical: 60 },
+  /** % de conversão (conversões ÷ cliques) abaixo de 8% = atenção; abaixo de 5% = crítico. */
+  conversionRate: { warn: 0.08, critical: 0.05 },
+  /** Investimento fora de ±10% do orçado = atenção; fora de ±25% = crítico. */
+  budget: { warn: 0.1, critical: 0.25 },
+  /** Saldo da conta para 7 dias ou menos = atenção; 3 dias ou menos = crítico. */
+  fundsDays: { warn: 7, critical: 3 },
+} as const;
 
 export interface Overview {
   month: string;
@@ -59,7 +93,7 @@ export interface Overview {
 }
 
 /** Tolerância do investimento em relação ao orçamento: ±10%. */
-export const BUDGET_TOLERANCE = 0.1;
+export const BUDGET_TOLERANCE = ATTENTION_RULES.budget.warn;
 
 const daysIn = (month: string) => {
   const [y, m] = month.split("-").map(Number);
@@ -132,8 +166,56 @@ async function periodTotals(c: ClientRow, range: DateRange): Promise<{ currency:
   return { currency, totals, errors };
 }
 
+/** Saldo de cada conta de anúncios hoje e o gasto médio dos últimos 7 dias completos. */
+async function channelFunds(c: ClientRow): Promise<ChannelFunds[]> {
+  const today = todayIso();
+  const week = { start: addDays(today, -7), end: addDays(today, -1) };
+  if (env().DEMO_MODE === "true") {
+    const seed = (id: string) => [...id].reduce((a, ch) => a + ch.charCodeAt(0), 0);
+    const fake = (key: ChannelFunds["key"], label: string, id: string): ChannelFunds => {
+      const avgDaily = 80 + (seed(id) % 120);
+      const remaining = avgDaily * ((seed(id) % 25) + 1);
+      return { key, label, currency: "BRL", remaining, avgDaily, days: remaining / avgDaily, text: null };
+    };
+    return [
+      ...(c.meta_ad_account_id ? [fake("meta", "Meta", c.meta_ad_account_id)] : []),
+      ...(c.google_ads_customer_id ? [fake("google", "Google", c.google_ads_customer_id)] : []),
+    ];
+  }
+  const one = async (
+    key: ChannelFunds["key"], label: string, id: string | null,
+    spend: (id: string) => Promise<{ currency: string; daily: { spend: number }[] }>,
+    funds: (id: string) => Promise<AccountFunds>,
+  ): Promise<ChannelFunds | null> => {
+    if (!id) return null;
+    const [s, f] = await Promise.allSettled([spend(id), funds(id)]);
+    const avgDaily = s.status === "fulfilled" ? s.value.daily.reduce((a, d) => a + d.spend, 0) / 7 : 0;
+    const acc = f.status === "fulfilled" ? f.value : null;
+    const remaining = acc?.remaining ?? null;
+    // Sem gasto na semana, estima pelo orçamento diário das campanhas ativas.
+    const per = avgDaily > 0 ? avgDaily : acc?.dailyBudget ?? 0;
+    return {
+      key, label,
+      currency: s.status === "fulfilled" ? s.value.currency : "BRL",
+      remaining,
+      avgDaily,
+      days: remaining !== null && per > 0 ? remaining / per : null,
+      text: acc?.text ?? null,
+    };
+  };
+  const list = await Promise.all([
+    one("meta", "Meta", c.meta_ad_account_id, (id) => metaDailySpend(id, week), metaAccountFunds),
+    one("google", "Google", c.google_ads_customer_id, (id) => googleDailySpend(id, week), googleAccountBudget),
+  ]);
+  return list.filter((x): x is ChannelFunds => x !== null);
+}
+
 async function clientRow(c: ClientRow, range: DateRange, prevRange: DateRange, budget: number | null, fraction: number, sellbot: boolean): Promise<OverviewClient> {
-  const [{ currency, totals, errors }, prev] = await Promise.all([periodTotals(c, range), periodTotals(c, prevRange)]);
+  const [{ currency, totals, errors }, prev, funds] = await Promise.all([
+    periodTotals(c, range),
+    periodTotals(c, prevRange),
+    channelFunds(c).catch((): ChannelFunds[] => []),
+  ]);
   const expected = budget !== null ? budget * fraction : null;
   return {
     id: c.id,
@@ -148,6 +230,7 @@ async function clientRow(c: ClientRow, range: DateRange, prevRange: DateRange, b
     // Com alguma plataforma sem responder o investimento está incompleto: não compara com o orçamento.
     pace: expected && expected > 0 && errors.length === 0 ? totals.spend / expected - 1 : null,
     previous: prev.errors.length ? null : { totals: prev.totals, kpis: kpisOf(prev.totals) },
+    funds,
   };
 }
 
@@ -215,24 +298,66 @@ export async function getOverview(monthParam: string | undefined, force = false)
   }
 }
 
-/** Motivos de atenção calculados pelas métricas (comentários em aberto entram à parte). */
-export function attentionReasons(c: OverviewClient, avg: Overview["averages"], fmt: { pct: (v: number) => string; money: (v: number) => string }): AttentionReason[] {
+const daysLabel = (d: number) => (d < 1 ? "menos de 1 dia" : `${Math.floor(d)} dia${Math.floor(d) === 1 ? "" : "s"}`);
+
+/** Nível de um valor contra a regra: "maior é pior" (CPL, desvio do orçado) ou "menor é pior" (% conversão, dias de saldo). */
+function levelOf(v: number, rule: { warn: number; critical: number }, higherIsWorse: boolean): AttentionLevel | null {
+  if (higherIsWorse) return v > rule.critical ? "critical" : v > rule.warn ? "warn" : null;
+  return v <= rule.critical ? "critical" : v < rule.warn ? "warn" : null;
+}
+
+/** % conversão e CPL fora das regras (também destaca a célula na tabela). */
+export function metricLevels(c: OverviewClient): { conversion: AttentionLevel | null; cpl: AttentionLevel | null } {
+  if (c.totals.spend <= 0) return { conversion: null, cpl: null };
+  const R = ATTENTION_RULES;
+  return {
+    conversion: levelOf(c.kpis.conversionRate ?? 0, R.conversionRate, false),
+    // Investiu e não teve conversão: CPL indefinido conta como crítico.
+    cpl: c.kpis.cpl === null ? "critical" : levelOf(c.kpis.cpl, R.cpl, true),
+  };
+}
+
+export function fundsLevel(f: ChannelFunds): AttentionLevel | null {
+  return f.days === null ? null : levelOf(f.days, ATTENTION_RULES.fundsDays, false);
+}
+
+export { daysLabel };
+
+/** Motivos de atenção pelas regras fixas (comentários em aberto entram à parte, na tela). */
+export function attentionReasons(c: OverviewClient, fmt: { pct: (v: number) => string; money: (v: number) => string }): AttentionReason[] {
+  const R = ATTENTION_RULES;
   const out: AttentionReason[] = [];
-  if (c.totals.spend > 0) {
+  const lv = metricLevels(c);
+  if (lv.conversion) {
     const cr = c.kpis.conversionRate;
-    if (avg.conversionRate !== null && (cr === null || cr < avg.conversionRate)) {
-      out.push({ key: "conversion", text: `% de conversão ${cr === null ? "sem dados" : fmt.pct(cr)} abaixo da média (${fmt.pct(avg.conversionRate)})` });
-    }
+    const limit = lv.conversion === "critical" ? R.conversionRate.critical : R.conversionRate.warn;
+    out.push({ key: "conversion", level: lv.conversion, text: `% de conversão ${cr === null ? "sem dados" : fmt.pct(cr)} abaixo de ${fmt.pct(limit)}` });
+  }
+  if (lv.cpl) {
     const cpl = c.kpis.cpl;
-    if (avg.cpl !== null && (cpl === null || cpl > avg.cpl)) {
-      out.push({ key: "cpl", text: cpl === null ? "Sem conversões no período (CPL indefinido)" : `CPL ${fmt.money(cpl)} acima da média (${fmt.money(avg.cpl)})` });
+    const limit = lv.cpl === "critical" ? R.cpl.critical : R.cpl.warn;
+    out.push({ key: "cpl", level: lv.cpl, text: cpl === null ? "Investimento sem nenhuma conversão (CPL indefinido)" : `CPL ${fmt.money(cpl)} acima de ${fmt.money(limit)}` });
+  }
+  if (c.pace !== null) {
+    const level = levelOf(Math.abs(c.pace), R.budget, true);
+    if (level) {
+      out.push({
+        key: "budget", level,
+        text: `Investimento ${fmt.pct(Math.abs(c.pace))} ${c.pace > 0 ? "acima" : "abaixo"} do orçado para o período (${fmt.money(c.totals.spend)} de ${fmt.money(c.expected ?? 0)})`,
+      });
     }
   }
-  if (c.pace !== null && Math.abs(c.pace) > BUDGET_TOLERANCE) {
+  const low = c.funds.map((f) => ({ f, level: fundsLevel(f) })).filter((x) => x.level !== null);
+  if (low.length) {
     out.push({
-      key: "budget",
-      text: `Investimento ${fmt.pct(Math.abs(c.pace))} ${c.pace > 0 ? "acima" : "abaixo"} do orçado para o período (${fmt.money(c.totals.spend)} de ${fmt.money(c.expected ?? 0)})`,
+      key: "funds",
+      level: low.some((x) => x.level === "critical") ? "critical" : "warn",
+      text: `Saldo acabando: ${low.map((x) => `${x.f.label} ${daysLabel(x.f.days!)} (${fmt.money(x.f.remaining!)})`).join(" · ")}`,
     });
   }
   return out;
 }
+
+/** Nível do cliente: o pior entre os motivos. */
+export const levelOfReasons = (r: AttentionReason[]): AttentionLevel | null =>
+  r.some((x) => x.level === "critical") ? "critical" : r.length ? "warn" : null;
