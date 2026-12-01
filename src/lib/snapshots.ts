@@ -13,7 +13,8 @@ import { ensureSchema, query, queryOne } from "./db";
  */
 
 export const SNAPSHOT_TTL_MS = 10 * 60_000;
-const PARTIAL_TTL_MS = 60_000;
+/** Com falha (ex.: cota do Google esgotada) tenta de novo em 3 min, sem gastar a cota da Meta a todo minuto. */
+const PARTIAL_TTL_MS = 3 * 60_000;
 /** Trava de atualização expira sozinha (se a instância morrer no meio). */
 const LOCK = "3 minutes";
 

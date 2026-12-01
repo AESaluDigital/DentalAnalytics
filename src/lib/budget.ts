@@ -6,6 +6,7 @@ import { metaAccountFunds, metaDailySpend } from "./platforms/meta";
 import { PlatformError } from "./platforms/http";
 import { demoGoogleAds, demoMeta } from "./platforms/demo";
 import { env } from "./env";
+import { getSnapshot } from "./snapshots";
 import { previousRange } from "./dates";
 import type { AccountFunds, ClientRow } from "./types";
 
@@ -128,16 +129,21 @@ export async function getBudgetData(client: ClientRow): Promise<BudgetData> {
     };
   }
 
-  const list = await Promise.all([
-    platform("meta", "Meta Ads", client.meta_ad_account_id, (id) => metaDailySpend(id, range), metaAccountFunds),
-    platform("google", "Google Ads", client.google_ads_customer_id, (id) => googleDailySpend(id, range), googleAccountBudget),
-  ]);
+  // Gasto e saldo das plataformas salvos por 10 min (compartilhados); o orçamento vem sempre do banco, na hora.
+  const key = ["budget", "v1", client.id, client.meta_ad_account_id ?? "-", client.google_ads_customer_id ?? "-", today].join("|");
+  const snap = await getSnapshot(key, async () => {
+    const list = await Promise.all([
+      platform("meta", "Meta Ads", client.meta_ad_account_id, (id) => metaDailySpend(id, range), metaAccountFunds),
+      platform("google", "Google Ads", client.google_ads_customer_id, (id) => googleDailySpend(id, range), googleAccountBudget),
+    ]);
+    return list.filter((p): p is BudgetPlatform => p !== null);
+  }, { isPartial: (list) => list.some((p) => p.error !== null) });
 
   return {
     month,
     today,
     daysInMonth: daysIn(month),
-    platforms: list.filter((p): p is BudgetPlatform => p !== null),
+    platforms: snap.data.map((p) => ({ ...p, budget: budgets.get(p.key) ?? null })),
     totalBudget: budgets.get("total") ?? null,
   };
 }

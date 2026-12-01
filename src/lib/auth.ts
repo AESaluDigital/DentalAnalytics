@@ -1,5 +1,6 @@
 import "server-only";
 import { cookies } from "next/headers";
+import { cache } from "react";
 import { redirect } from "next/navigation";
 import { SignJWT, jwtVerify } from "jose";
 import bcrypt from "bcryptjs";
@@ -101,8 +102,11 @@ export async function destroySession(): Promise<void> {
   jar.delete(COOKIE);
 }
 
-/** Usuário logado (revalida no banco: usuário desativado ou com permissão alterada vale na hora). */
-export async function getUser(): Promise<SessionUser | null> {
+/**
+ * Usuário logado (revalida no banco: usuário desativado ou com permissão alterada vale na hora).
+ * cache(): layout e página da mesma requisição consultam o banco uma vez só.
+ */
+export const getUser = cache(async (): Promise<SessionUser | null> => {
   const jar = await cookies();
   const token = jar.get(COOKIE)?.value;
   if (!token) return null;
@@ -119,7 +123,7 @@ export async function getUser(): Promise<SessionUser | null> {
   } catch {
     return null;
   }
-}
+});
 
 export function can(user: SessionUser, permission: Permission): boolean {
   return user.master || user.permissions.includes(permission);

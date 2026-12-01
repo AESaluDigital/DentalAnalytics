@@ -241,13 +241,30 @@ async function channelFunds(c: ClientRow): Promise<ChannelFunds[]> {
   return list.filter((x): x is ChannelFunds => x !== null);
 }
 
+const accountsKey = (c: ClientRow) => [c.id, c.meta_ad_account_id ?? "-", c.meta_conversion_action, c.google_ads_customer_id ?? "-"].join("|");
+
+/** Totais de um período que já terminou não mudam: ficam salvos por 24 h (economiza cota do Google/Meta). */
+async function pastTotals(c: ClientRow, range: DateRange) {
+  const snap = await getSnapshot(`totals|v1|${accountsKey(c)}|${range.start}|${range.end}`, () => periodTotals(c, range), {
+    ttlMs: 24 * 60 * 60_000,
+    isPartial: (t) => t.errors.length > 0,
+  });
+  return snap.data;
+}
+
+/** Saldo das contas muda devagar: fica salvo por 30 min. */
+async function cachedFunds(c: ClientRow): Promise<ChannelFunds[]> {
+  const snap = await getSnapshot(`funds|v1|${accountsKey(c)}|${todayIso()}`, () => channelFunds(c), { ttlMs: 30 * 60_000 });
+  return snap.data;
+}
+
 async function clientRow(
   c: ClientRow, range: DateRange, prevRange: DateRange | null, budget: number | null, expected: number | null, sellbot: boolean,
 ): Promise<OverviewClient> {
   const [{ currency, totals, errors }, prev, funds] = await Promise.all([
     periodTotals(c, range),
-    prevRange ? periodTotals(c, prevRange) : null,
-    channelFunds(c).catch((): ChannelFunds[] => []),
+    prevRange ? pastTotals(c, prevRange) : null,
+    cachedFunds(c).catch((): ChannelFunds[] => []),
   ]);
   return {
     id: c.id,

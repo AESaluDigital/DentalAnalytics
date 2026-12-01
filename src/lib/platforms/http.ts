@@ -27,6 +27,21 @@ const META_COOLDOWN_MS = 5 * 60_000;
 
 const queues = new Map<string, { active: number; waiting: (() => void)[] }>();
 let metaBlockedUntil = 0;
+/** Google Ads sem cota: pausa as chamadas (a cota diária do acesso básico só volta no dia seguinte). */
+let googleBlockedUntil = 0;
+const GOOGLE_COOLDOWN_MS = 10 * 60_000;
+const GOOGLE_MAX_COOLDOWN_MS = 60 * 60_000;
+
+/** Espera pedida pela API do Google (quotaErrorDetails.retryDelay, ex.: "3600s"). */
+function googleRetryDelayMs(body: unknown): number | null {
+  const m = /"retryDelay"\s*:\s*"(\d+(?:\.\d+)?)s"/.exec(JSON.stringify(body ?? ""));
+  return m ? Number(m[1]) * 1000 : null;
+}
+
+const googleBlockedMessage = () => {
+  const min = Math.max(1, Math.ceil((googleBlockedUntil - Date.now()) / 60_000));
+  return `Cota da API do Google Ads esgotada. Novas consultas pausadas por ~${min} min (os dados salvos continuam aparecendo).`;
+};
 
 async function acquire(platform: string): Promise<() => void> {
   let q = queues.get(platform);
@@ -61,6 +76,8 @@ export async function fetchJson<T>(
   init: RequestInit & { timeoutMs?: number } = {},
 ): Promise<T> {
   const isMeta = platform.startsWith("Meta");
+  const isGoogleAds = platform === "Google Ads";
+  if (isGoogleAds && Date.now() < googleBlockedUntil) throw new PlatformError(platform, googleBlockedMessage(), 429);
   if (isMeta && Date.now() < metaBlockedUntil) {
     const min = Math.ceil((metaBlockedUntil - Date.now()) / 60_000);
     throw new PlatformError(platform, `Limite de uso da Meta atingido. Aguarde ~${min} min antes de consultar de novo.`, 429);
@@ -95,6 +112,13 @@ export async function fetchJson<T>(
       if (isMeta && isMetaThrottle(body)) {
         metaBlockedUntil = Date.now() + META_COOLDOWN_MS;
         throw new PlatformError(platform, "Limite de uso da Meta atingido. Novas consultas pausadas por 5 min.", 429);
+      }
+
+      // Google Ads sem cota: tentar de novo só gasta tempo (e mais cota). Para e pausa as próximas chamadas.
+      if (isGoogleAds && isGoogleExhausted(res.status, body)) {
+        const asked = googleRetryDelayMs(body);
+        googleBlockedUntil = Date.now() + Math.min(asked ?? GOOGLE_COOLDOWN_MS, GOOGLE_MAX_COOLDOWN_MS);
+        throw new PlatformError(platform, googleBlockedMessage(), 429);
       }
 
       const retryable = res.status === 503 || isGoogleExhausted(res.status, body) || (!isMeta && res.status === 429);
