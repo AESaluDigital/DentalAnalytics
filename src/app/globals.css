@@ -1076,7 +1076,7 @@ td.cell-bad .cell-delta:not(.good):not(.bad) { color: var(--muted); }
 /* Pouco espaço: cada cliente vira um cartão com as métricas em grade (sem rolar para o lado).
    Usa a largura real da área da tabela (container), então vale com ou sem menu lateral e em qualquer tela. */
 .overview-table { container: ovt / inline-size; overflow: visible; }
-@container ovt (max-width: 1360px) {
+@container ovt (max-width: 1420px) {
   .overview-table table, .overview-table tbody { display: block; }
   .overview-table thead { display: none; }
   .overview-table tbody { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 380px), 1fr)); gap: 12px; }
@@ -1158,7 +1158,7 @@ td.cell-warn .cell-delta:not(.good):not(.bad) { color: var(--muted); }
 .funds-chip { white-space: nowrap; font-size: 12.5px; font-weight: 600; }
 .funds-chip.level-warn { color: var(--brand-orange); }
 .funds-chip.level-critical { color: var(--bad); }
-@container ovt (max-width: 1360px) { .funds-cell { align-items: flex-start; } .funds-chip { white-space: normal; } }
+@container ovt (max-width: 1420px) { .funds-cell { align-items: flex-start; } .funds-chip { white-space: normal; } }
 
 /* Orçamento: investimento por período */
 .period-spend { display: flex; flex-direction: column; gap: 10px; padding-top: 4px; }
@@ -1172,10 +1172,12 @@ td.cell-warn .cell-delta:not(.good):not(.bad) { color: var(--muted); }
 .sort-th.active { color: var(--accent); }
 .sort-th.active .sort-arrow { color: var(--accent); opacity: 1; }
 
-/* Tabela da visão geral compacta: títulos quebram em duas linhas em vez de empurrar a tabela para fora do card */
-.overview-table th { white-space: nowrap; line-height: 1.25; vertical-align: middle; }
-.overview-table th .th-help { display: inline-flex; flex-wrap: nowrap; align-items: center; gap: 4px; }
-.overview-table th.num .th-help { justify-content: flex-end; width: 100%; }
+/* Tabela da visão geral: títulos quebram em até 2 linhas, alinhados embaixo e à direita, com o i grudado na última palavra */
+.overview-table { overflow-x: auto; }
+.overview-table th { white-space: normal; vertical-align: bottom; line-height: 1.3; }
+.overview-table th.num { text-align: right; }
+.ov-th { display: inline; }
+.ov-th-last { white-space: nowrap; display: inline-flex; align-items: center; gap: 3px; vertical-align: bottom; }
 .overview-table th, .overview-table td { padding: 10px 8px; }
 .overview-table td.name { min-width: 190px; max-width: 240px; }
 .overview-table td.num { white-space: nowrap; }

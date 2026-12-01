@@ -90,10 +90,16 @@ function Platforms({ c }: { c: OverviewClient }) {
   );
 }
 
+/** Título que pode quebrar em duas linhas; o "i" fica sempre grudado na última palavra. */
 function Th({ label, help, num = true }: { label: string; help?: keyof typeof METRIC_HELP; num?: boolean }) {
+  const words = label.split(" ");
+  const last = words.pop();
   return (
     <th className={num ? "num" : undefined}>
-      <span className="th-help">{label}{help && <InfoTip label={label} text={METRIC_HELP[help]} />}</span>
+      <span className="ov-th">
+        {words.length > 0 && `${words.join(" ")} `}
+        <span className="ov-th-last">{last}{help && <InfoTip label={label} text={METRIC_HELP[help]} />}</span>
+      </span>
     </th>
   );
 }
