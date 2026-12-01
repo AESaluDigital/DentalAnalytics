@@ -25,20 +25,33 @@ export async function googleAccessToken(platform: string): Promise<string> {
 
   if (cache && cache.refresh === refresh && cache.expiresAt > Date.now() + 60_000) return cache.token;
 
-  const res = await fetchJson<{ access_token: string; expires_in: number }>(
-    platform,
-    "https://oauth2.googleapis.com/token",
-    {
-      method: "POST",
-      headers: { "Content-Type": "application/x-www-form-urlencoded" },
-      body: new URLSearchParams({
-        client_id: e.GOOGLE_CLIENT_ID,
-        client_secret: e.GOOGLE_CLIENT_SECRET,
-        refresh_token: refresh,
-        grant_type: "refresh_token",
-      }),
-    },
-  );
+  let res: { access_token: string; expires_in: number };
+  try {
+    res = await fetchJson<{ access_token: string; expires_in: number }>(
+      platform,
+      "https://oauth2.googleapis.com/token",
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/x-www-form-urlencoded" },
+        body: new URLSearchParams({
+          client_id: e.GOOGLE_CLIENT_ID,
+          client_secret: e.GOOGLE_CLIENT_SECRET,
+          refresh_token: refresh,
+          grant_type: "refresh_token",
+        }),
+      },
+    );
+  } catch (err) {
+    // invalid_grant: o Google cancelou o acesso (app em modo "Teste" = validade de 7 dias, senha trocada ou acesso removido).
+    if (err instanceof PlatformError && (err.status === 400 || /expired or revoked|invalid_grant/i.test(err.message))) {
+      throw new PlatformError(
+        platform,
+        "A conexão com o Google expirou ou foi cancelada. Um admin precisa clicar em Reconectar (Google) em Integrações.",
+        401,
+      );
+    }
+    throw err;
+  }
 
   cache = { refresh, token: res.access_token, expiresAt: Date.now() + res.expires_in * 1000 };
   return res.access_token;
