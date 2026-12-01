@@ -219,7 +219,10 @@ async function Body({ user, monthParam, force, back }: { user: SessionUser; mont
   return (
     <>
       <span className="muted small">
-        {monthLabel(data.month)}{data.monthFraction < 1 ? " (até hoje)" : ""} · comparado com {formatDateBr(data.previousRange.start)} a {formatDateBr(data.previousRange.end)} · Meta Ads + Google Ads · consultado às{" "}
+        {monthLabel(data.month)} · {formatDateBr(data.range.start)} a {formatDateBr(data.range.end)}
+        {data.partialToday ? " (hoje, dia em andamento: sem comparação — amanhã compara os dias completos)" : data.monthFraction < 1 ? " (dias completos, até ontem)" : ""}
+        {data.previousRange && <> · comparado com os mesmos dias do mês anterior: {formatDateBr(data.previousRange.start)} a {formatDateBr(data.previousRange.end)}</>}
+        {" "}· Meta Ads + Google Ads · consultado às{" "}
         {new Date(data.fetchedAt).toLocaleTimeString("pt-BR", { timeZone: "America/Sao_Paulo", hour: "2-digit", minute: "2-digit" })}
       </span>
 

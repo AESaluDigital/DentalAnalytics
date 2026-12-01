@@ -1076,7 +1076,7 @@ td.cell-bad .cell-delta:not(.good):not(.bad) { color: var(--muted); }
 /* Pouco espaço: cada cliente vira um cartão com as métricas em grade (sem rolar para o lado).
    Usa a largura real da área da tabela (container), então vale com ou sem menu lateral e em qualquer tela. */
 .overview-table { container: ovt / inline-size; overflow: visible; }
-@container ovt (max-width: 1420px) {
+@container ovt (max-width: 1100px) {
   .overview-table table, .overview-table tbody { display: block; }
   .overview-table thead { display: none; }
   .overview-table tbody { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 380px), 1fr)); gap: 12px; }
@@ -1158,7 +1158,7 @@ td.cell-warn .cell-delta:not(.good):not(.bad) { color: var(--muted); }
 .funds-chip { white-space: nowrap; font-size: 12.5px; font-weight: 600; }
 .funds-chip.level-warn { color: var(--brand-orange); }
 .funds-chip.level-critical { color: var(--bad); }
-@container ovt (max-width: 1420px) { .funds-cell { align-items: flex-start; } .funds-chip { white-space: normal; } }
+@container ovt (max-width: 1100px) { .funds-cell { align-items: flex-start; } .funds-chip { white-space: normal; } }
 
 /* Orçamento: investimento por período */
 .period-spend { display: flex; flex-direction: column; gap: 10px; padding-top: 4px; }
@@ -1197,3 +1197,13 @@ td.cell-warn .cell-delta:not(.good):not(.bad) { color: var(--muted); }
   .period-spend form input[type="date"] { flex: 1 1 130px; width: auto; }
   .overview-head input[type="month"] { width: auto; flex: 1 1 160px; }
 }
+
+/* Visão geral: tabela compacta para caber inteira no card (cartões só quando a área for menor que 1100px) */
+.overview-table th, .overview-table td { padding: 9px 6px; }
+.overview-table td { font-size: 13px; }
+.overview-table th { font-size: 10.5px; }
+.overview-table td.name { min-width: 170px; max-width: 220px; }
+.overview-table .cell-delta { font-size: 10.5px; }
+.overview-table .funds-chip { font-size: 12px; }
+.overview-table .overview-actions { gap: 4px; }
+.overview-table .btn.icon { min-width: 30px; min-height: 30px; padding: 0 6px; }

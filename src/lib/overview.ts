@@ -86,8 +86,10 @@ export interface Overview {
   monthFraction: number;
   clients: OverviewClient[];
   averages: { conversionRate: number | null; cpl: number | null };
-  /** Período de comparação: mesmos dias do mês anterior (mês em andamento) ou o mês anterior inteiro. */
-  previousRange: DateRange;
+  /** Período de comparação: os mesmos dias (mesma quantidade) do mês anterior; null = sem dia completo para comparar. */
+  previousRange: DateRange | null;
+  /** true no dia 1: o mês atual só tem o dia de hoje, ainda em andamento (sem comparação justa). */
+  partialToday: boolean;
   previousAverages: { conversionRate: number | null; cpl: number | null };
   fetchedAt: number;
 }
@@ -100,26 +102,28 @@ const daysIn = (month: string) => {
   return new Date(Date.UTC(y, m, 0)).getUTCDate();
 };
 
-/** Mês pedido (YYYY-MM) → período: do dia 1 até hoje no mês atual, mês inteiro nos anteriores. */
-export function monthRange(month: string | undefined, today = todayIso()): { month: string; range: DateRange; fraction: number } {
+/**
+ * Mês pedido (YYYY-MM) → período. Mês atual: do dia 1 até ONTEM (só dias completos — hoje ainda está em andamento e
+ * distorceria a comparação); no dia 1 não há dia completo, então mostra hoje sem comparação. Meses anteriores: inteiros.
+ */
+export function monthRange(month: string | undefined, today = todayIso()): { month: string; range: DateRange; fraction: number; partialToday: boolean } {
   const current = today.slice(0, 7);
   const m = month && /^\d{4}-(0[1-9]|1[0-2])$/.test(month) && month <= current ? month : current;
   const start = `${m}-01`;
   const days = daysIn(start);
   if (m === current) {
-    const elapsed = Number(today.slice(8, 10));
-    return { month: start, range: { start, end: today }, fraction: elapsed / days };
+    const day = Number(today.slice(8, 10));
+    if (day === 1) return { month: start, range: { start, end: today }, fraction: 1 / days, partialToday: true };
+    return { month: start, range: { start, end: addDays(today, -1) }, fraction: (day - 1) / days, partialToday: false };
   }
-  return { month: start, range: { start, end: addDays(start, days - 1) }, fraction: 1 };
+  return { month: start, range: { start, end: addDays(start, days - 1) }, fraction: 1, partialToday: false };
 }
 
-/** Mês anterior: do dia 1 até o mesmo dia (limitado ao tamanho do mês) ou inteiro, se o período for o mês inteiro. */
-export function comparisonRange(range: DateRange, fraction: number): DateRange {
+/** Mês anterior com a MESMA quantidade de dias (do dia 1 em diante; limitada ao tamanho do mês anterior). */
+export function comparisonRange(range: DateRange): DateRange {
   const start = addDays(range.start, -1).slice(0, 8) + "01";
-  const days = daysIn(start);
-  if (fraction >= 1) return { start, end: addDays(start, days - 1) };
-  const day = Math.min(Number(range.end.slice(8, 10)), days);
-  return { start, end: addDays(start, day - 1) };
+  const len = Number(range.end.slice(8, 10)) - Number(range.start.slice(8, 10)) + 1;
+  return { start, end: addDays(start, Math.min(len, daysIn(start)) - 1) };
 }
 
 const CLIENT_COLS = "id, name, meta_ad_account_id, meta_conversion_action, google_ads_customer_id, ga4_property_id, active";
@@ -210,10 +214,10 @@ async function channelFunds(c: ClientRow): Promise<ChannelFunds[]> {
   return list.filter((x): x is ChannelFunds => x !== null);
 }
 
-async function clientRow(c: ClientRow, range: DateRange, prevRange: DateRange, budget: number | null, fraction: number, sellbot: boolean): Promise<OverviewClient> {
+async function clientRow(c: ClientRow, range: DateRange, prevRange: DateRange | null, budget: number | null, fraction: number, sellbot: boolean): Promise<OverviewClient> {
   const [{ currency, totals, errors }, prev, funds] = await Promise.all([
     periodTotals(c, range),
-    periodTotals(c, prevRange),
+    prevRange ? periodTotals(c, prevRange) : null,
     channelFunds(c).catch((): ChannelFunds[] => []),
   ]);
   const expected = budget !== null ? budget * fraction : null;
@@ -229,7 +233,7 @@ async function clientRow(c: ClientRow, range: DateRange, prevRange: DateRange, b
     expected,
     // Com alguma plataforma sem responder o investimento está incompleto: não compara com o orçamento.
     pace: expected && expected > 0 && errors.length === 0 ? totals.spend / expected - 1 : null,
-    previous: prev.errors.length ? null : { totals: prev.totals, kpis: kpisOf(prev.totals) },
+    previous: !prev || prev.errors.length ? null : { totals: prev.totals, kpis: kpisOf(prev.totals) },
     funds,
   };
 }
@@ -239,7 +243,7 @@ const mean = (list: (number | null)[]) => {
   return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null;
 };
 
-async function build(month: string, range: DateRange, fraction: number): Promise<Overview> {
+async function build(month: string, range: DateRange, fraction: number, partialToday: boolean): Promise<Overview> {
   await ensureSchema();
   const [clients, budgets, sellbot] = await Promise.all([
     query<ClientRow>(`SELECT ${CLIENT_COLS} FROM clients WHERE active ORDER BY lower(name)`),
@@ -256,7 +260,7 @@ async function build(month: string, range: DateRange, fraction: number): Promise
     return rows.length ? rows.reduce((a, b) => a + Number(b.amount), 0) : null;
   };
 
-  const prevRange = comparisonRange(range, fraction);
+  const prevRange = partialToday ? null : comparisonRange(range);
   const rows = await Promise.all(clients.map((c) => clientRow(c, range, prevRange, budgetOf(c.id), fraction, sellbot.has(c.id))));
   const prevActive = rows.filter((r) => r.previous && r.previous.totals.spend > 0);
   // Média simples entre os clientes que têm o indicador no período.
@@ -271,6 +275,7 @@ async function build(month: string, range: DateRange, fraction: number): Promise
       cpl: mean(active.map((r) => r.kpis.cpl)),
     },
     previousRange: prevRange,
+    partialToday,
     previousAverages: {
       conversionRate: mean(prevActive.map((r) => r.previous!.kpis.conversionRate)),
       cpl: mean(prevActive.map((r) => r.previous!.kpis.cpl)),
@@ -280,11 +285,11 @@ async function build(month: string, range: DateRange, fraction: number): Promise
 }
 
 export async function getOverview(monthParam: string | undefined, force = false): Promise<Overview> {
-  const { month, range, fraction } = monthRange(monthParam);
+  const { month, range, fraction, partialToday } = monthRange(monthParam);
   const key = `${range.start}|${range.end}`;
   const hit = cache.get(key);
   if (!force && hit && Date.now() - hit.at < TTL_MS) return hit.data;
-  const data = build(month, range, fraction);
+  const data = build(month, range, fraction, partialToday);
   cache.set(key, { at: Date.now(), data });
   if (cache.size > 24) cache.delete(cache.keys().next().value!);
   try {
