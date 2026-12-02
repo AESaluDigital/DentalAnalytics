@@ -10,6 +10,7 @@ import {
   savePermissionsAction,
   setActiveAction,
 } from "@/lib/actions/users";
+import PasswordInput from "@/components/PasswordInput";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Usuários" };
@@ -95,7 +96,7 @@ export default async function UsersPage({ searchParams }: { searchParams: Promis
           </label>
           <label>
             Senha inicial
-            <input type="password" name="password" required minLength={8} autoComplete="new-password" placeholder="mín. 8 caracteres" />
+            <PasswordInput name="password" required minLength={8} autoComplete="new-password" placeholder="mín. 8 caracteres" />
           </label>
           <div className="form-actions">
             <button className="btn primary" type="submit">Criar com permissões padrão</button>
@@ -162,7 +163,7 @@ export default async function UsersPage({ searchParams }: { searchParams: Promis
                     </form>
                     <form action={resetPasswordAction} className="row">
                       <input type="hidden" name="id" value={u.id} />
-                      <input type="password" name="password" placeholder="Nova senha (mín. 8)" minLength={8} required
+                      <PasswordInput name="password" placeholder="Nova senha (mín. 8)" minLength={8} required
                         autoComplete="new-password" aria-label={`Nova senha de ${u.name}`} />
                       <button className="btn" type="submit">Redefinir senha</button>
                     </form>

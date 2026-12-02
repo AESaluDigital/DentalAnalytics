@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useActionState } from "react";
 import { signupAction, type SignupState } from "@/lib/actions/auth";
+import PasswordInput from "@/components/PasswordInput";
 
 export default function SignupForm() {
   const [state, action, pending] = useActionState<SignupState, FormData>(signupAction, {});
@@ -31,11 +32,11 @@ export default function SignupForm() {
       </label>
       <label>
         Senha <span className="hint">mín. 8 caracteres</span>
-        <input type="password" name="password" autoComplete="new-password" minLength={8} required />
+        <PasswordInput name="password" autoComplete="new-password" minLength={8} required />
       </label>
       <label>
         Confirmar senha
-        <input type="password" name="confirm" autoComplete="new-password" minLength={8} required />
+        <PasswordInput name="confirm" autoComplete="new-password" minLength={8} required />
       </label>
       {state.error && <p className="error" role="alert">{state.error}</p>}
       <button className="btn primary" type="submit" disabled={pending}>

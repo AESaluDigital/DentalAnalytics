@@ -1240,3 +1240,11 @@ td.cell-warn .cell-delta:not(.good):not(.bad) { color: var(--muted); }
 .usage-col:first-child .usage-tip { left: 0; transform: none; }
 .usage-col:last-child .usage-tip { left: auto; right: 0; transform: none; }
 .usage-msg { word-break: break-word; min-width: 280px; }
+
+/* Campo de senha com botão de ver/esconder */
+.pw-field { position: relative; display: flex; flex: 1 1 auto; min-width: 0; }
+.pw-field input { width: 100%; padding-right: 42px; }
+.pw-toggle { position: absolute; right: 4px; top: 50%; transform: translateY(-50%); display: inline-flex; align-items: center; justify-content: center;
+  width: 34px; height: 30px; border: 0; border-radius: 8px; background: transparent; color: var(--muted); cursor: pointer; padding: 0; }
+.pw-toggle:hover, .pw-toggle[aria-pressed="true"] { color: var(--ink); background: var(--surface-2); }
+.pw-toggle:focus-visible { outline: 2px solid var(--brand-teal); outline-offset: 1px; }

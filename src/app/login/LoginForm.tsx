@@ -2,6 +2,7 @@
 
 import { useActionState } from "react";
 import { loginAction, type LoginState } from "@/lib/actions/auth";
+import PasswordInput from "@/components/PasswordInput";
 
 export default function LoginForm() {
   const [state, action, pending] = useActionState<LoginState, FormData>(loginAction, {});
@@ -13,7 +14,7 @@ export default function LoginForm() {
       </label>
       <label>
         Senha
-        <input type="password" name="password" autoComplete="current-password" required />
+        <PasswordInput name="password" autoComplete="current-password" required />
       </label>
       <label className="checkbox">
         <input type="checkbox" name="remember" defaultChecked />
