@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { withUsageSource } from "@/lib/api-usage";
 import { query, queryOne } from "@/lib/db";
 import { addDays, todayIso } from "@/lib/dates";
 import { getOverview, resolvePeriod, type Period } from "@/lib/overview";
@@ -55,7 +56,12 @@ async function rebuild(spec: SnapshotSpec): Promise<"ok" | "skip"> {
   return "skip";
 }
 
-export async function GET(req: Request) {
+/** Chamadas feitas aqui aparecem como "agendador" na página Uso das APIs. */
+export function GET(req: Request) {
+  return withUsageSource("agendador", () => refresh(req));
+}
+
+async function refresh(req: Request) {
   const secret = process.env.CRON_SECRET;
   if (secret && req.headers.get("authorization") !== `Bearer ${secret}`) {
     return NextResponse.json({ error: "não autorizado" }, { status: 401 });

@@ -2,6 +2,7 @@ import "server-only";
 import Anthropic from "@anthropic-ai/sdk";
 import { z } from "zod";
 import { env } from "../env";
+import { recordStatus, recordUsage } from "../api-usage";
 import { adsKpis, delta } from "../metrics";
 import type { AdsPlatformData, Ga4Data, ReportAnalysis, ReportData } from "../types";
 
@@ -111,6 +112,7 @@ export async function generateAnalysis(data: ReportData): Promise<ReportAnalysis
   // Teto de tempo: se a análise demorar, o relatório sai sem ela em vez de estourar o limite da hospedagem.
   const client = new Anthropic({ apiKey: e.ANTHROPIC_API_KEY, timeout: 120_000, maxRetries: 1 });
 
+  const t0 = Date.now();
   try {
     const response = await client.beta.messages.create({
       model: e.ANTHROPIC_MODEL,
@@ -128,6 +130,12 @@ export async function generateAnalysis(data: ReportData): Promise<ReportAnalysis
           content: `Dados do relatório (JSON):\n${JSON.stringify(buildPayload(data))}`,
         },
       ],
+    });
+
+    recordUsage({
+      api: "Claude", ok: true, ms: Date.now() - t0,
+      inputTokens: response.usage.input_tokens + (response.usage.cache_read_input_tokens ?? 0) + (response.usage.cache_creation_input_tokens ?? 0),
+      outputTokens: response.usage.output_tokens,
     });
 
     if (response.stop_reason === "refusal") {
@@ -149,6 +157,10 @@ export async function generateAnalysis(data: ReportData): Promise<ReportAnalysis
     }
     return parsed.data;
   } catch (err) {
+    if (err instanceof Anthropic.APIError) {
+      recordUsage({ api: "Claude", ok: false, throttled: err instanceof Anthropic.RateLimitError, ms: Date.now() - t0 });
+      recordStatus("Claude", { error: `HTTP ${err.status ?? "?"}: ${err.message}` });
+    }
     if (err instanceof Anthropic.RateLimitError) {
       console.warn("[analysis] limite de taxa atingido");
     } else if (err instanceof Anthropic.AuthenticationError) {

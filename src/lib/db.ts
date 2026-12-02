@@ -99,12 +99,12 @@ export function ensureSchema(): Promise<void> {
              OR (table_name = 'data_snapshots' AND column_name IN ('build_ms', 'spec', 'read_at')))
          UNION ALL
          SELECT 'table', table_name FROM information_schema.tables
-           WHERE table_schema = current_schema() AND table_name IN ('sellbot_connections', 'client_budgets', 'attention_comments', 'attention_replies', 'notifications', 'report_templates', 'data_snapshots')`,
+           WHERE table_schema = current_schema() AND table_name IN ('sellbot_connections', 'client_budgets', 'attention_comments', 'attention_replies', 'notifications', 'report_templates', 'data_snapshots', 'api_usage', 'api_status')`,
       );
       const have = new Set(rows.map((r) => `${r.kind}:${r.name}`));
       missing = {
         cols: ["permissions", "pending", "report_template_id", "template", "build_ms", "spec", "read_at"].filter((c) => !have.has(`col:${c}`)),
-        tables: ["sellbot_connections", "client_budgets", "attention_comments", "attention_replies", "notifications", "report_templates", "data_snapshots"].filter((t) => !have.has(`table:${t}`)),
+        tables: ["sellbot_connections", "client_budgets", "attention_comments", "attention_replies", "notifications", "report_templates", "data_snapshots", "api_usage", "api_status"].filter((t) => !have.has(`table:${t}`)),
       };
     } catch (err) {
       console.error("[db] não foi possível verificar o schema", err);
@@ -168,6 +168,22 @@ export function ensureSchema(): Promise<void> {
       if (missing.cols.includes("build_ms")) await client.query("ALTER TABLE data_snapshots ADD COLUMN IF NOT EXISTS build_ms INTEGER");
       if (missing.cols.includes("spec")) await client.query("ALTER TABLE data_snapshots ADD COLUMN IF NOT EXISTS spec JSONB");
       if (missing.cols.includes("read_at")) await client.query("ALTER TABLE data_snapshots ADD COLUMN IF NOT EXISTS read_at TIMESTAMPTZ");
+      if (missing.tables.includes("api_usage")) await client.query(`CREATE TABLE IF NOT EXISTS api_usage (
+        hour TIMESTAMPTZ NOT NULL,
+        api TEXT NOT NULL,
+        source TEXT NOT NULL,
+        calls INTEGER NOT NULL DEFAULT 0,
+        errors INTEGER NOT NULL DEFAULT 0,
+        throttled INTEGER NOT NULL DEFAULT 0,
+        blocked INTEGER NOT NULL DEFAULT 0,
+        total_ms BIGINT NOT NULL DEFAULT 0,
+        input_tokens BIGINT NOT NULL DEFAULT 0,
+        output_tokens BIGINT NOT NULL DEFAULT 0,
+        PRIMARY KEY (hour, api, source))`);
+      if (missing.tables.includes("api_status")) await client.query(`CREATE TABLE IF NOT EXISTS api_status (
+        api TEXT PRIMARY KEY,
+        info JSONB NOT NULL DEFAULT '{}',
+        updated_at TIMESTAMPTZ NOT NULL DEFAULT now())`);
       await client.query("COMMIT");
     } catch (err) {
       await client.query("ROLLBACK").catch(() => undefined);

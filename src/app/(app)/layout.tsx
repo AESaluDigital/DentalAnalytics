@@ -30,6 +30,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     { href: "/settings/sellbot", label: "Contas Sellbot", icon: "$", group: "Configurações", show: can(user, "manage_clients") || can(user, "manage_integrations") },
     { href: "/settings/integrations", label: "Integrações", icon: "⇄", group: "Configurações", show: can(user, "manage_integrations") },
     { href: "/settings/users", label: "Usuários e permissões", icon: "☺", group: "Configurações", show: user.master },
+    { href: "/settings/api-usage", label: "Uso das APIs", icon: "◔", group: "Configurações", show: user.master },
   ];
   // Contador do sino: falha no banco não derruba o menu.
   const unread = await unreadCount(user.id).catch(() => 0);

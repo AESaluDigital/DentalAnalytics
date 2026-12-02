@@ -149,3 +149,24 @@ ALTER TABLE data_snapshots ADD COLUMN IF NOT EXISTS build_ms INTEGER;
 -- Agendador (a cada 15 min): como refazer a busca (spec) e quando a tela foi usada pela ultima vez (read_at).
 ALTER TABLE data_snapshots ADD COLUMN IF NOT EXISTS spec JSONB;
 ALTER TABLE data_snapshots ADD COLUMN IF NOT EXISTS read_at TIMESTAMPTZ;
+
+-- Uso das APIs externas por hora (pagina "Uso das APIs", so contas master).
+CREATE TABLE IF NOT EXISTS api_usage (
+  hour           TIMESTAMPTZ NOT NULL,
+  api            TEXT NOT NULL,
+  source         TEXT NOT NULL,
+  calls          INTEGER NOT NULL DEFAULT 0,
+  errors         INTEGER NOT NULL DEFAULT 0,
+  throttled      INTEGER NOT NULL DEFAULT 0,
+  blocked        INTEGER NOT NULL DEFAULT 0,
+  total_ms       BIGINT NOT NULL DEFAULT 0,
+  input_tokens   BIGINT NOT NULL DEFAULT 0,
+  output_tokens  BIGINT NOT NULL DEFAULT 0,
+  PRIMARY KEY (hour, api, source)
+);
+-- Ultimo estado de cada API (uso informado pela Meta, ultimo erro, pausa por limite).
+CREATE TABLE IF NOT EXISTS api_status (
+  api         TEXT PRIMARY KEY,
+  info        JSONB NOT NULL DEFAULT '{}',
+  updated_at  TIMESTAMPTZ NOT NULL DEFAULT now()
+);

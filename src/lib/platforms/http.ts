@@ -1,4 +1,5 @@
 import "server-only";
+import { apiOf, recordStatus, recordUsage } from "../api-usage";
 
 export class PlatformError extends Error {
   constructor(
@@ -77,8 +78,14 @@ export async function fetchJson<T>(
 ): Promise<T> {
   const isMeta = platform.startsWith("Meta");
   const isGoogleAds = platform === "Google Ads";
-  if (isGoogleAds && Date.now() < googleBlockedUntil) throw new PlatformError(platform, googleBlockedMessage(), 429);
+  const api = apiOf(url, platform);
+  const blocksThisCall = isGoogleAds && api === "Google Ads";
+  if (blocksThisCall && Date.now() < googleBlockedUntil) {
+    recordUsage({ api, ok: false, blocked: true });
+    throw new PlatformError(platform, googleBlockedMessage(), 429);
+  }
   if (isMeta && Date.now() < metaBlockedUntil) {
+    recordUsage({ api, ok: false, blocked: true });
     const min = Math.ceil((metaBlockedUntil - Date.now()) / 60_000);
     throw new PlatformError(platform, `Limite de uso da Meta atingido. Aguarde ~${min} min antes de consultar de novo.`, 429);
   }
@@ -90,10 +97,13 @@ export async function fetchJson<T>(
       const controller = new AbortController();
       const timer = setTimeout(() => controller.abort(), timeoutMs);
       let res: Response;
+      const t0 = Date.now();
       try {
         res = await fetch(url, { ...rest, signal: controller.signal, cache: "no-store" });
       } catch (err) {
         const reason = err instanceof Error && err.name === "AbortError" ? "tempo esgotado" : "falha de rede";
+        recordUsage({ api, ok: false, ms: Date.now() - t0 });
+        recordStatus(api, { error: `Não foi possível contatar a API (${reason}).` });
         throw new PlatformError(platform, `Não foi possível contatar a API (${reason}).`);
       } finally {
         clearTimeout(timer);
@@ -106,20 +116,33 @@ export async function fetchJson<T>(
       } catch {
         // resposta não-JSON
       }
+      const ms = Date.now() - t0;
+      if (isMeta) recordMetaHeaders(res.headers);
 
-      if (res.ok) return body as T;
+      if (res.ok) {
+        recordUsage({ api, ok: true, ms });
+        return body as T;
+      }
 
       if (isMeta && isMetaThrottle(body)) {
         metaBlockedUntil = Date.now() + META_COOLDOWN_MS;
+        recordUsage({ api, ok: false, throttled: true, ms });
+        recordStatus(api, { error: extractMessage(body) ?? "Limite de uso da Meta atingido", blockedUntil: metaBlockedUntil });
         throw new PlatformError(platform, "Limite de uso da Meta atingido. Novas consultas pausadas por 5 min.", 429);
       }
 
       // Google Ads sem cota: tentar de novo só gasta tempo (e mais cota). Para e pausa as próximas chamadas.
-      if (isGoogleAds && isGoogleExhausted(res.status, body)) {
+      if (blocksThisCall && isGoogleExhausted(res.status, body)) {
         const asked = googleRetryDelayMs(body);
         googleBlockedUntil = Date.now() + Math.min(asked ?? GOOGLE_COOLDOWN_MS, GOOGLE_MAX_COOLDOWN_MS);
+        recordUsage({ api, ok: false, throttled: true, ms });
+        recordStatus(api, { error: extractMessage(body) ?? "Cota esgotada", blockedUntil: googleBlockedUntil });
         throw new PlatformError(platform, googleBlockedMessage(), 429);
       }
+
+      const throttled = res.status === 429 || isGoogleExhausted(res.status, body);
+      recordUsage({ api, ok: false, throttled, ms });
+      recordStatus(api, { error: `HTTP ${res.status}: ${extractMessage(body) ?? "sem detalhes"}` });
 
       const retryable = res.status === 503 || isGoogleExhausted(res.status, body) || (!isMeta && res.status === 429);
       if (retryable && attempt < MAX_RETRIES) {
@@ -134,6 +157,48 @@ export async function fetchJson<T>(
   } finally {
     release();
   }
+}
+
+/**
+ * A Meta informa em cada resposta quanto do limite já foi usado (em %):
+ * x-app-usage (app), x-business-use-case-usage (por conta de negócio) e x-ad-account-usage (por conta de anúncios).
+ * Guarda o maior percentual de cada tipo, para a página Uso das APIs.
+ */
+function recordMetaHeaders(h: Headers): void {
+  const parse = (name: string): unknown => {
+    const v = h.get(name);
+    if (!v) return undefined;
+    try {
+      return JSON.parse(v);
+    } catch {
+      return undefined;
+    }
+  };
+  const pct = (o: unknown, keys: string[]): number | null => {
+    if (!o || typeof o !== "object") return null;
+    const vals = keys.map((k) => Number((o as Record<string, unknown>)[k])).filter(Number.isFinite);
+    return vals.length ? Math.max(...vals) : null;
+  };
+  const usage: Record<string, unknown> = {};
+  const app = pct(parse("x-app-usage"), ["call_count", "total_cputime", "total_time"]);
+  if (app !== null) usage.app = app;
+  const acc = pct(parse("x-ad-account-usage"), ["acc_id_util_pct"]);
+  if (acc !== null) usage.adAccount = acc;
+  const buc = parse("x-business-use-case-usage");
+  if (buc && typeof buc === "object") {
+    let max: number | null = null;
+    let regainMin = 0;
+    for (const list of Object.values(buc as Record<string, unknown>)) {
+      for (const item of Array.isArray(list) ? list : []) {
+        const p = pct(item, ["call_count", "total_cputime", "total_time"]);
+        if (p !== null) max = Math.max(max ?? 0, p);
+        regainMin = Math.max(regainMin, Number((item as { estimated_time_to_regain_access?: number }).estimated_time_to_regain_access) || 0);
+      }
+    }
+    if (max !== null) usage.business = max;
+    if (regainMin) usage.regainMin = regainMin;
+  }
+  if (Object.keys(usage).length) recordStatus("Meta", { meta: { ...usage, at: new Date().toISOString() } });
 }
 
 function extractMessage(body: unknown): string | undefined {
