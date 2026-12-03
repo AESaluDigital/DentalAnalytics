@@ -4,13 +4,14 @@ import { EMPTY_ADS, adsKpis, delta, ratio, sumAds } from "@/lib/metrics";
 import { roasText, roasTone, roasValue } from "@/lib/metric-cols";
 import { crmRevenueByPlatform, type AdPlatform } from "@/lib/attribution";
 import { METRIC_HELP, type MetricKey } from "@/lib/metric-help";
-import { metricValue, type ReportLayout, type SectionKey } from "@/lib/report-template";
+import { OPT_IN_SECTIONS, metricValue, type ReportLayout, type SectionKey } from "@/lib/report-template";
 import type { AdsPlatformData, ConversionTypeRow, Ga4Data, PlatformResult, ReportAnalysis, ReportData } from "@/lib/types";
 import { CategoryBarChart, DailyBarChart, DailyLineChart } from "./Charts";
 import GoogleAdsDrilldown from "./GoogleAdsDrilldown";
 import MetaAdsDrilldown from "./MetaAdsDrilldown";
 import MainChart from "./MainChart";
 import SellbotSection, { type AdCampaignRef } from "./SellbotSection";
+import { Campaigns, Funnel, Keywords, LeadsIntake, Qualification, Team } from "./StrategicSections";
 import InfoTip from "../InfoTip";
 import Logo from "../Logo";
 
@@ -542,7 +543,8 @@ export default function ReportView({ data, analysis, template }: {
   /** Modelo usado na geração (null/ausente = relatório completo). */
   template?: ReportLayout | null;
 }) {
-  const show = (k: SectionKey) => !template || template.sections[k] !== false;
+  // Seções novas (modelo estratégico) só aparecem quando o modelo pede.
+  const show = (k: SectionKey) => (template ? template.sections[k] === true : !OPT_IN_SECTIONS.includes(k));
   if (!show("analysis")) analysis = null;
   return (
     <article className="report stack">
@@ -572,6 +574,12 @@ export default function ReportView({ data, analysis, template }: {
 
       <AnalysisBlock analysis={analysis} />
       {template && <TemplateCards data={data} cards={template.cards} />}
+      {show("leadsIntake") && <LeadsIntake crm={data.crm} />}
+      {show("campaigns") && <Campaigns data={data} />}
+      {show("keywords") && <Keywords data={data} />}
+      {show("funnel") && <Funnel crm={data.crm} />}
+      {show("qualification") && <Qualification crm={data.crm} />}
+      {show("team") && <Team data={data} />}
       {show("overview") && <Overview data={data} />}
       {show("sales") && <Sales data={data} />}
       {show("sales") && data.sellbot && <Unavailable result={data.sellbot} name="Vendas — Sellbot" />}

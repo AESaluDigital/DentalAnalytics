@@ -24,6 +24,13 @@ const MAX_CONCURRENT = 4;
 /** Sellbot: a tela Leads lê o detalhe de cada lead da página (uma chamada por lead), e a API aguenta mais paralelismo. */
 const CONCURRENCY: Record<string, number> = { Sellbot: 10 };
 const MAX_RETRIES = 2;
+/** Sellbot: limite por minuto; com a pausa compartilhada abaixo, insistir mais vezes é seguro (o ritmo se ajusta). */
+const RETRIES: Record<string, number> = { Sellbot: 5 };
+/**
+ * Pausa compartilhada por plataforma depois de um 429: TODAS as chamadas esperam juntas (em vez de cada uma
+ * tentar de novo sozinha e voltarem todas ao mesmo tempo, estourando o limite de novo).
+ */
+const pausedUntil = new Map<string, number>();
 const META_COOLDOWN_MS = 5 * 60_000;
 
 const queues = new Map<string, { active: number; waiting: (() => void)[] }>();
@@ -94,6 +101,8 @@ export async function fetchJson<T>(
   const release = await acquire(platform);
   try {
     for (let attempt = 0; ; attempt++) {
+      const pause = (pausedUntil.get(platform) ?? 0) - Date.now();
+      if (pause > 0) await sleep(pause);
       const controller = new AbortController();
       const timer = setTimeout(() => controller.abort(), timeoutMs);
       let res: Response;
@@ -145,10 +154,14 @@ export async function fetchJson<T>(
       recordStatus(api, { error: `HTTP ${res.status}: ${extractMessage(body) ?? "sem detalhes"}` });
 
       const retryable = res.status === 503 || isGoogleExhausted(res.status, body) || (!isMeta && res.status === 429);
-      if (retryable && attempt < MAX_RETRIES) {
+      if (retryable && attempt < (RETRIES[platform] ?? MAX_RETRIES)) {
         const retryAfter = Number(res.headers.get("retry-after"));
-        const wait = Number.isFinite(retryAfter) && retryAfter > 0 ? retryAfter * 1000 : 1000 * 2 ** attempt + Math.random() * 500;
-        await sleep(Math.min(wait, 15_000));
+        const wait = Math.min(
+          Number.isFinite(retryAfter) && retryAfter > 0 ? retryAfter * 1000 : 1500 * 2 ** attempt + Math.random() * 500,
+          15_000,
+        );
+        if (res.status === 429) pausedUntil.set(platform, Math.max(pausedUntil.get(platform) ?? 0, Date.now() + wait));
+        else await sleep(wait);
         continue;
       }
 

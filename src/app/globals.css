@@ -1248,3 +1248,23 @@ td.cell-warn .cell-delta:not(.good):not(.bad) { color: var(--muted); }
   width: 34px; height: 30px; border: 0; border-radius: 8px; background: transparent; color: var(--muted); cursor: pointer; padding: 0; }
 .pw-toggle:hover, .pw-toggle[aria-pressed="true"] { color: var(--ink); background: var(--surface-2); }
 .pw-toggle:focus-visible { outline: 2px solid var(--brand-teal); outline-offset: 1px; }
+
+/* Relatório estratégico */
+.st-bar { display: block; height: 10px; min-width: 80px; border-radius: 100px; background: var(--surface-2); overflow: hidden; }
+.st-bar > span { display: block; height: 100%; border-radius: 100px; background: var(--brand-teal); min-width: 2px; }
+th.st-bar-col { width: 18%; }
+tr.st-schedule td { background: color-mix(in srgb, var(--brand-teal) 8%, transparent); }
+.st-two { display: grid; grid-template-columns: repeat(auto-fit, minmax(360px, 1fr)); gap: 20px; align-items: start; }
+.st-findings { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.st-finding { display: grid; grid-template-columns: 112px 110px 1fr; gap: 10px; align-items: baseline; padding: 10px 12px; border-radius: 10px;
+  border: 1px solid var(--border); border-left-width: 4px; font-size: 13.5px; line-height: 1.45; break-inside: avoid; }
+.st-finding.critical { border-left-color: var(--bad); }
+.st-finding.warn { border-left-color: var(--brand-orange); }
+.st-finding.info { border-left-color: var(--muted); }
+.st-finding.good { border-left-color: var(--good); }
+.st-level { font-weight: 700; font-size: 12px; white-space: nowrap; }
+.st-finding.critical .st-level { color: var(--bad); }
+.st-finding.warn .st-level { color: var(--brand-orange); }
+.st-finding.good .st-level { color: var(--good); }
+.st-area { color: var(--muted); font-size: 12px; font-weight: 600; }
+@media (max-width: 720px) { .st-finding { grid-template-columns: 1fr; gap: 2px; } }

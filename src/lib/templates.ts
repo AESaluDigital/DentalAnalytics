@@ -1,6 +1,6 @@
 import "server-only";
 import { ensureSchema, query, queryOne } from "./db";
-import { sanitizeLayout, type ReportLayout } from "./report-template";
+import { STRATEGIC_TEMPLATE, sanitizeLayout, type ReportLayout } from "./report-template";
 
 /** Modelos de relatório salvos e o modelo padrão de cada cliente. */
 
@@ -14,8 +14,27 @@ export interface TemplateRow {
   clientIds: number[];
 }
 
+/** Cria o modelo estratégico uma única vez (se for apagado, não volta). */
+let seeded = false;
+async function seedTemplates(): Promise<void> {
+  if (seeded) return;
+  try {
+    const first = await query("INSERT INTO app_flags (key) VALUES ('template:strategic') ON CONFLICT DO NOTHING RETURNING key");
+    if (first.length) {
+      await query("INSERT INTO report_templates (name, layout, created_by) VALUES ($1, $2, NULL)", [
+        STRATEGIC_TEMPLATE.name,
+        JSON.stringify(STRATEGIC_TEMPLATE.layout),
+      ]);
+    }
+    seeded = true;
+  } catch (err) {
+    console.error("[templates] não foi possível criar o modelo estratégico", err);
+  }
+}
+
 export async function listTemplates(): Promise<TemplateRow[]> {
   await ensureSchema();
+  await seedTemplates();
   const rows = await query<{ id: number; name: string; layout: unknown; author: string | null; updated_at: Date; client_ids: number[] | null }>(
     `SELECT t.id, t.name, t.layout, u.name AS author, t.updated_at,
             (SELECT array_agg(c.id ORDER BY c.id) FROM clients c WHERE c.report_template_id = t.id) AS client_ids

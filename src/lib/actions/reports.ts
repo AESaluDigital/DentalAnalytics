@@ -11,6 +11,7 @@ import { buildReportData } from "../report/build";
 import { generateAnalysis } from "../report/analysis";
 import { hasSellbot } from "../platforms/sellbot";
 import { resolveLayout } from "../templates";
+import { needsCrm } from "../report-template";
 import type { ClientRow } from "../types";
 
 export interface GenerateState {
@@ -74,7 +75,7 @@ async function createReport(
   await ensureSchema();
   const template = await resolveLayout(choice, client.id);
   if (typeof choice === "number" && !template) return { ok: false, error: "Modelo não encontrado." };
-  const data = await buildReportData(client, { start, end });
+  const data = await buildReportData(client, { start, end }, { crm: needsCrm(template?.layout ?? null) });
   // Modelo sem o resumo executivo: não gasta tempo com a IA.
   const analysis = withAnalysis && template?.layout.sections.analysis !== false ? await generateAnalysis(data) : null;
 

@@ -27,7 +27,7 @@ interface Pipeline {
   pipeline_stages?: { stage_id: string; stage_name: string; stage_index?: number; stage_active?: boolean }[];
 }
 
-interface Deal {
+export interface Deal {
   deal_id: string;
   deal_status: string;
   deal_value?: number | string | null;
@@ -53,9 +53,11 @@ interface Deal {
   lead_phone?: string | null;
   deal_owner_name?: string | null;
   deal_tags?: string[] | null;
+  deal_owner_id?: string | null;
+  deal_pipeline_id?: string | null;
 }
 
-async function get<T>(token: string, path: string, params: Record<string, string | number> = {}): Promise<T> {
+export async function get<T>(token: string, path: string, params: Record<string, string | number> = {}): Promise<T> {
   const qs = new URLSearchParams(Object.entries(params).map(([k, v]) => [k, String(v)])).toString();
   return fetchJson<T>(PLATFORM, `${BASE}${path}${qs ? `?${qs}` : ""}`, {
     headers: { Authorization: `Bearer ${token}`, Accept: "application/json" },
@@ -70,7 +72,7 @@ export async function sellbotPipelines(token: string): Promise<{ id: string; nam
     .map((p) => ({ id: p.pipeline_id, name: p.pipeline_name }));
 }
 
-async function stagesOf(token: string, pipelineId: string) {
+export async function stagesOf(token: string, pipelineId: string) {
   const res = await get<{ pipeline?: Pipeline }>(token, `/crm/pipelines/${encodeURIComponent(pipelineId)}`);
   return (res.pipeline?.pipeline_stages ?? [])
     .filter((s) => s.stage_active !== false)
@@ -78,7 +80,7 @@ async function stagesOf(token: string, pipelineId: string) {
     .map((s) => ({ id: s.stage_id, name: s.stage_name }));
 }
 
-async function deals(token: string, params: Record<string, string | number>): Promise<{ list: Deal[]; truncated: boolean }> {
+export async function deals(token: string, params: Record<string, string | number>): Promise<{ list: Deal[]; truncated: boolean }> {
   const list: Deal[] = [];
   let page = 1;
   let pages = 1;
@@ -99,7 +101,7 @@ const CHANNEL: Record<string, string> = {
   "facebook-leads-form": "Formulário da Meta",
 };
 
-function sourceOf(d: Deal): string {
+export function sourceOf(d: Deal): string {
   if (d.utm_source) return d.utm_medium ? `${d.utm_source} / ${d.utm_medium}` : d.utm_source;
   if (d.meta_campaign_id || d.meta_campaign_name) return "Meta Lead Ads";
   const ch = d.deal_source_channel?.trim();
@@ -317,7 +319,7 @@ export interface SellbotLead {
 }
 
 type Str = string | null | undefined;
-interface LeadListItem {
+export interface LeadListItem {
   id: string;
   first_name?: Str;
   last_name?: Str;
@@ -330,7 +332,7 @@ interface LeadListItem {
   channel?: Str;
   campaign?: Str;
 }
-interface LeadDetail extends LeadListItem {
+export interface LeadDetail extends LeadListItem {
   date_added?: Str;
   acquisition_channel?: Str;
   origin?: Str;
@@ -354,7 +356,7 @@ const clean = (v: Str) => (typeof v === "string" && v.trim() ? v.trim() : null);
 const detailCache = new Map<string, { at: number; lead: LeadDetail }>();
 const DETAIL_TTL = 10 * 60_000;
 
-async function leadDetail(token: string, id: string): Promise<LeadDetail | null> {
+export async function leadDetail(token: string, id: string): Promise<LeadDetail | null> {
   const key = `${token.slice(-8)}:${id}`;
   const hit = detailCache.get(key);
   if (hit && Date.now() - hit.at < DETAIL_TTL) return hit.lead;

@@ -4,7 +4,8 @@ import { z } from "zod";
 import { env } from "../env";
 import { recordStatus, recordUsage } from "../api-usage";
 import { adsKpis, delta } from "../metrics";
-import type { AdsPlatformData, Ga4Data, ReportAnalysis, ReportData } from "../types";
+import type { AdsPlatformData, CrmInsights, Ga4Data, ReportAnalysis, ReportData } from "../types";
+import { analyzed, bottleneck, strategicFindings } from "./strategic";
 
 /**
  * Claude é usado SOMENTE para o texto de análise. Números, gráficos e tabelas vêm do template.
@@ -48,7 +49,10 @@ Escreva em português do Brasil, tom profissional e direto, para o cliente final
 Use somente os números fornecidos; nunca invente valores, metas ou benchmarks.
 Variações são em relação ao período anterior de mesma duração. Valores monetários estão na moeda indicada.
 Inclua em "por_canal" apenas os canais presentes nos dados.
-Se um canal tiver volume muito baixo, diga isso em vez de tirar conclusões fortes.`;
+Se um canal tiver volume muito baixo, diga isso em vez de tirar conclusões fortes.
+Quando houver "processo_comercial" (dados do CRM), a análise deve ser estratégica: além dos números da mídia, aponte onde estão
+os gargalos do processo (entrada de leads, tempo até o primeiro contato, avanço entre etapas até o agendamento, motivos de perda,
+trabalho da equipe) e recomende ações concretas para melhorar cada um. Use os "pontos_calculados" como base, sem contradizê-los.`;
 
 const round = (n: number | null, d = 2) => (n === null ? null : Number(n.toFixed(d)));
 
@@ -94,6 +98,33 @@ function ga4Summary(g: Ga4Data) {
   };
 }
 
+/** Processo comercial sem dados pessoais: só totais, taxas e os pontos de atenção calculados (sem nomes da equipe). */
+function crmSummary(c: CrmInsights, data: ReportData) {
+  const owners = c.owners.filter((o) => o.name !== "Sem responsável" && o.leads >= 5);
+  const rates = owners.map((o) => o.scheduled / o.leads);
+  return {
+    entrada: c.leads,
+    origens: c.sources.slice(0, 8),
+    agendados: c.scheduled,
+    funis: c.funnels.map((f) => ({
+      nome: f.name,
+      leads: f.created,
+      vendas: f.won,
+      perdidos: f.lost,
+      etapas: f.stages.map((s) => ({ etapa: s.name, chegaram: s.reached, parados: s.open, perdidos: s.lost, dias_medios: round(s.avgDays, 1), agendamento: s.schedule })),
+      gargalo: bottleneck(f),
+    })),
+    atendimento: { ...c.response, leads_analisados: analyzed(c), mediana_horas_primeiro_contato: round(c.response.medianH, 1) },
+    motivos_de_perda: c.lostReasons,
+    etiquetas: c.tags.slice(0, 10),
+    equipe: owners.length
+      ? { responsaveis: owners.length, maior_taxa_agendamento: round(Math.max(...rates), 3), menor_taxa_agendamento: round(Math.min(...rates), 3) }
+      : null,
+    whatsapp_agora: c.conversations ? { abertas: c.conversations.open, aguardando: c.conversations.waiting, sem_atendente: c.conversations.unassigned, maior_espera_horas: round(c.conversations.oldestWaitH, 1) } : null,
+    pontos_calculados: strategicFindings(data).filter((f) => f.area !== "Equipe").map((f) => `[${f.level}] ${f.area}: ${f.text}`),
+  };
+}
+
 function buildPayload(data: ReportData) {
   return {
     periodo: data.range,
@@ -101,13 +132,14 @@ function buildPayload(data: ReportData) {
     ...(data.meta.status === "ok" ? { meta: adsSummary(data.meta.data) } : {}),
     ...(data.googleAds.status === "ok" ? { google_ads: adsSummary(data.googleAds.data) } : {}),
     ...(data.ga4.status === "ok" ? { ga4: ga4Summary(data.ga4.data) } : {}),
+    ...(data.crm?.status === "ok" ? { processo_comercial: crmSummary(data.crm.data, data) } : {}),
   };
 }
 
 export async function generateAnalysis(data: ReportData): Promise<ReportAnalysis | null> {
   const e = env();
   if (!e.ANTHROPIC_API_KEY) return null;
-  if (data.meta.status !== "ok" && data.googleAds.status !== "ok" && data.ga4.status !== "ok") return null;
+  if (data.meta.status !== "ok" && data.googleAds.status !== "ok" && data.ga4.status !== "ok" && data.crm?.status !== "ok") return null;
 
   // Teto de tempo: se a análise demorar, o relatório sai sem ela em vez de estourar o limite da hospedagem.
   const client = new Anthropic({ apiKey: e.ANTHROPIC_API_KEY, timeout: 120_000, maxRetries: 1 });

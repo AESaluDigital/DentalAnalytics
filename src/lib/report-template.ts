@@ -16,7 +16,22 @@ export const SECTIONS = [
   { key: "meta", label: "Meta Ads completo (indicadores, gráficos, campanhas e anúncios)" },
   { key: "google", label: "Google Ads completo (indicadores, gráficos, campanhas e palavras-chave)" },
   { key: "ga4", label: "Google Analytics 4 completo" },
+  { key: "leadsIntake", label: "Entrada de leads — novos x já cadastrados, por origem (Sellbot)" },
+  { key: "campaigns", label: "Conversão por campanha — investimento, CPL, cliques, CTR, CPC, leads e % conversão por canal" },
+  { key: "keywords", label: "Palavras-chave — termos mais pesquisados e os que geraram leads" },
+  { key: "funnel", label: "Agendamentos — avanço etapa a etapa até o agendamento (Sellbot)" },
+  { key: "qualification", label: "Qualificação dos leads — perfil, etiquetas e motivos de perda (Sellbot)" },
+  { key: "team", label: "Análise da equipe e pontos de atenção — tempo de resposta, contatos e agendamentos por responsável (Sellbot)" },
 ] as const;
+
+/** Seções novas: ficam desligadas em modelos antigos e no relatório completo (só aparecem quando o modelo pede). */
+export const OPT_IN_SECTIONS: readonly SectionKey[] = ["leadsIntake", "campaigns", "keywords", "funnel", "qualification", "team"];
+/** Seções que precisam da análise do processo comercial na Sellbot (consulta mais pesada). */
+const CRM_SECTIONS: readonly SectionKey[] = ["leadsIntake", "funnel", "qualification", "team"];
+
+export function needsCrm(layout: ReportLayout | null): boolean {
+  return Boolean(layout && CRM_SECTIONS.some((k) => layout.sections[k]));
+}
 
 export type SectionKey = (typeof SECTIONS)[number]["key"];
 
@@ -109,7 +124,18 @@ export const DEFAULT_LAYOUT: ReportLayout = {
   cards: [
     { title: "Resultado da mídia paga", metrics: ["ads:spend", "ads:conversions", "ads:cpa", "ads:ctr", "ads:cpc"] },
   ],
-  sections: { analysis: true, overview: true, sales: true, meta: true, google: true, ga4: true },
+  sections: { analysis: true, overview: true, sales: true, meta: true, google: true, ga4: true, leadsIntake: false, campaigns: false, keywords: false, funnel: false, qualification: false, team: false },
+};
+
+/** Modelo pronto: visão estratégica do processo comercial (criado uma vez em cada instalação). */
+export const STRATEGIC_TEMPLATE: { name: string; layout: ReportLayout } = {
+  name: "Estratégico — funil, agendamentos e equipe",
+  layout: {
+    cards: [
+      { title: "Resultado do período", metrics: ["ads:spend", "ads:clicks", "ads:conversions", "ads:cpa", "crm:leads", "crm:cpl"] },
+    ],
+    sections: { analysis: true, overview: false, sales: false, meta: false, google: false, ga4: false, leadsIntake: true, campaigns: true, keywords: true, funnel: true, qualification: true, team: true },
+  },
 };
 
 /** Valida e normaliza um modelo vindo do formulário ou do banco. */
@@ -125,7 +151,9 @@ export function sanitizeLayout(raw: unknown): ReportLayout | null {
     return metrics.length ? [{ title: title || "Indicadores", metrics }] : [];
   });
   const s = (r.sections && typeof r.sections === "object" ? r.sections : {}) as Record<string, unknown>;
-  const sections = Object.fromEntries(SECTIONS.map(({ key }) => [key, s[key] !== false])) as ReportLayout["sections"];
+  const sections = Object.fromEntries(
+    SECTIONS.map(({ key }) => [key, OPT_IN_SECTIONS.includes(key) ? s[key] === true : s[key] !== false]),
+  ) as ReportLayout["sections"];
   return { cards, sections };
 }
 

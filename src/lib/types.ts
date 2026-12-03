@@ -237,6 +237,101 @@ export interface SellbotData {
   notes: string[];
 }
 
+/* ---------- Sellbot: análise do processo comercial (modelo estratégico) ---------- */
+
+export interface CrmFunnelStage {
+  name: string;
+  /** Negócios criados no período que chegaram a esta etapa (ou passaram dela). */
+  reached: number;
+  /** Abertos parados nesta etapa hoje. */
+  open: number;
+  /** Perdidos estando nesta etapa. */
+  lost: number;
+  /** Tempo médio na etapa (dias), pelos negócios que passaram por ela. */
+  avgDays: number | null;
+  /** Etapa de agendamento (nome com "agend"). */
+  schedule: boolean;
+}
+
+export interface CrmFunnel {
+  id: string;
+  name: string;
+  inGlobal: boolean;
+  created: number;
+  won: number;
+  lost: number;
+  stages: CrmFunnelStage[];
+}
+
+/** Trabalho de cada responsável nos negócios criados no período. */
+export interface CrmOwnerStats {
+  name: string;
+  leads: number;
+  /** Com pelo menos um contato registrado (atividade concluída ou avanço de etapa). */
+  contacted: number;
+  /** Mediana de horas entre a entrada do lead e o primeiro contato registrado. */
+  firstContactMedianH: number | null;
+  /** Atividades concluídas nos leads dele (ligações, WhatsApp, reuniões…). */
+  attempts: number;
+  /** Tentativas sem sucesso (não atendida, sem resposta…). */
+  noAnswer: number;
+  scheduled: number;
+  won: number;
+  lost: number;
+  /** Atividades pendentes com prazo vencido. */
+  overdue: number;
+}
+
+export interface CrmInsights {
+  leads: {
+    /** Entradas no CRM no período (negócios criados). */
+    entries: number;
+    /** Contatos diferentes (pelo telefone). */
+    uniqueContacts: number;
+    /** Entradas repetidas do mesmo contato no período. */
+    repeated: number;
+    /** Contatos que entraram pela primeira vez no CRM neste período. */
+    newContacts: number;
+    /** Contatos que já estavam cadastrados antes do período (pacientes/contatos antigos que voltaram). */
+    existingContacts: number;
+    /** Marcados como clientes no CRM. */
+    customers: number;
+    /** Entradas no período anterior (comparação). */
+    prevEntries: number;
+  };
+  sources: { source: string; entries: number; newContacts: number; existing: number; scheduled: number; won: number }[];
+  /** Termos de pesquisa (utm_term) que geraram leads no CRM. */
+  terms: { term: string; leads: number; scheduled: number; won: number }[];
+  funnels: CrmFunnel[];
+  /** Total de negócios que chegaram a uma etapa de agendamento. */
+  scheduled: number;
+  lostReasons: { reason: string; count: number; beforeSchedule: number }[];
+  tags: { tag: string; count: number }[];
+  owners: CrmOwnerStats[];
+  response: {
+    contacted: number;
+    notContacted: number;
+    medianH: number | null;
+    within1h: number;
+    within24h: number;
+    over24h: number;
+    attempts: number;
+    noAnswer: number;
+  };
+  /** Conversas abertas no WhatsApp no momento da geração (null quando a API não informa). */
+  conversations: {
+    open: number;
+    /** Aguardando resposta há até 7 dias. */
+    waiting: number;
+    /** Aguardando há mais de 7 dias (conversas abandonadas). */
+    staleWaiting?: number;
+    unassigned: number;
+    oldestWaitH: number | null;
+    byAssignee: { name: string; open: number; waiting: number; oldestWaitH: number | null }[];
+  } | null;
+  notes: string[];
+}
+
 export type PlatformResult<T> =
   | { status: "ok"; data: T }
   | { status: "error"; message: string }
@@ -255,6 +350,8 @@ export interface ReportData {
   ga4: PlatformResult<Ga4Data>;
   /** Vendas do CRM (Sellbot). Ausente em relatórios antigos. */
   sellbot?: PlatformResult<SellbotData>;
+  /** Processo comercial (funil, agendamentos, equipe). Só em relatórios gerados com o modelo estratégico. */
+  crm?: PlatformResult<CrmInsights>;
 }
 
 export interface ReportAnalysis {

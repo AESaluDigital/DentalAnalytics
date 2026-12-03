@@ -99,12 +99,12 @@ export function ensureSchema(): Promise<void> {
              OR (table_name = 'data_snapshots' AND column_name IN ('build_ms', 'spec', 'read_at')))
          UNION ALL
          SELECT 'table', table_name FROM information_schema.tables
-           WHERE table_schema = current_schema() AND table_name IN ('sellbot_connections', 'client_budgets', 'attention_comments', 'attention_replies', 'notifications', 'report_templates', 'data_snapshots', 'api_usage', 'api_status')`,
+           WHERE table_schema = current_schema() AND table_name IN ('sellbot_connections', 'client_budgets', 'attention_comments', 'attention_replies', 'notifications', 'report_templates', 'data_snapshots', 'api_usage', 'api_status', 'app_flags')`,
       );
       const have = new Set(rows.map((r) => `${r.kind}:${r.name}`));
       missing = {
         cols: ["permissions", "pending", "report_template_id", "template", "build_ms", "spec", "read_at"].filter((c) => !have.has(`col:${c}`)),
-        tables: ["sellbot_connections", "client_budgets", "attention_comments", "attention_replies", "notifications", "report_templates", "data_snapshots", "api_usage", "api_status"].filter((t) => !have.has(`table:${t}`)),
+        tables: ["sellbot_connections", "client_budgets", "attention_comments", "attention_replies", "notifications", "report_templates", "data_snapshots", "api_usage", "api_status", "app_flags"].filter((t) => !have.has(`table:${t}`)),
       };
     } catch (err) {
       console.error("[db] não foi possível verificar o schema", err);
@@ -184,6 +184,9 @@ export function ensureSchema(): Promise<void> {
         api TEXT PRIMARY KEY,
         info JSONB NOT NULL DEFAULT '{}',
         updated_at TIMESTAMPTZ NOT NULL DEFAULT now())`);
+      if (missing.tables.includes("app_flags")) await client.query(`CREATE TABLE IF NOT EXISTS app_flags (
+        key TEXT PRIMARY KEY,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT now())`);
       await client.query("COMMIT");
     } catch (err) {
       await client.query("ROLLBACK").catch(() => undefined);

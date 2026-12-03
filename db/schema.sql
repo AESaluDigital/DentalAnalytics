@@ -170,3 +170,9 @@ CREATE TABLE IF NOT EXISTS api_status (
   info        JSONB NOT NULL DEFAULT '{}',
   updated_at  TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+
+-- Marcas de tarefas feitas uma unica vez (ex.: criar o modelo de relatorio estrategico).
+CREATE TABLE IF NOT EXISTS app_flags (
+  key         TEXT PRIMARY KEY,
+  created_at  TIMESTAMPTZ NOT NULL DEFAULT now()
+);
