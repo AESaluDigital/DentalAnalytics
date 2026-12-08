@@ -3,10 +3,10 @@
 import { useMemo, useState } from "react";
 import { eachDay } from "@/lib/dates";
 import { int, money, pct } from "@/lib/format";
-import { delta, ratio } from "@/lib/metrics";
+import { ratio } from "@/lib/metrics";
 import type { DateRange, SellbotData, SellbotEntry, SellbotPipelineData } from "@/lib/types";
 import { DailyLineChart } from "./Charts";
-import { KpiGrid, type Kpi } from "./Kpi";
+import { KpiGrid, type KpiItem as Kpi } from "./Kpi";
 
 const OPEN_COLOR = "#00A86B";
 const WON_COLOR = "var(--series-3)";
@@ -24,9 +24,8 @@ interface Props {
   data: SellbotData;
   range: DateRange;
   currency: string;
-  /** Investimento em anúncios (Meta + Google) no período e no anterior; null sem mídia paga. */
+  /** Investimento em anúncios (Meta + Google) no período; null sem mídia paga. */
   adSpend: number | null;
-  adSpendPrev: number | null;
   keywords: SpendRef[];
 }
 
@@ -160,7 +159,7 @@ function StageTable({ pipeline, currency }: { pipeline: SellbotPipelineData; cur
 }
 
 /** Corpo da seção CRM do resumo por canal: indicadores, entrada de leads por dia, palavras-chave e etapas do funil. */
-export default function CrmExpandable({ data, range, currency, adSpend, adSpendPrev, keywords }: Props) {
+export default function CrmExpandable({ data, range, currency, adSpend, keywords }: Props) {
   const global = useMemo(() => data.pipelines.filter((p) => p.inGlobal), [data.pipelines]);
   const [sel, setSel] = useState<string>("global");
   const pipeline = data.pipelines.find((p) => p.id === sel) ?? null;
@@ -169,9 +168,7 @@ export default function CrmExpandable({ data, range, currency, adSpend, adSpendP
   const v = useMemo(() => {
     const entries = picked.flatMap((p) => p.entries);
     const won = entries.filter((e) => e.status === "won");
-    const prev = picked.reduce((a, p) => ({ created: a.created + p.prev.created, won: a.won + p.prev.won, value: a.value + p.prev.wonValue }),
-      { created: 0, won: 0, value: 0 });
-    return { entries, leads: entries.length, won: won.length, value: won.reduce((a, e) => a + e.value, 0), prev };
+    return { entries, leads: entries.length, won: won.length, value: won.reduce((a, e) => a + e.value, 0) };
   }, [picked]);
 
   const daily = useMemo(() => {
@@ -187,17 +184,16 @@ export default function CrmExpandable({ data, range, currency, adSpend, adSpendP
 
   const ticket = ratio(v.value, v.won);
   const cpl = adSpend === null ? null : ratio(adSpend, v.leads);
-  const cplPrev = adSpendPrev === null ? null : ratio(adSpendPrev, v.prev.created);
   const items: Kpi[] = [
     ...(adSpend !== null
-      ? [{ label: "Valor investido", help: "spendTotal" as const, value: money(adSpend, currency), change: delta(adSpend, adSpendPrev) }]
+      ? [{ label: "Valor investido", help: "spendTotal" as const, value: money(adSpend, currency) }]
       : []),
-    { label: "Leads", help: "crmLeads", value: int(v.leads), change: delta(v.leads, v.prev.created) },
+    { label: "Leads", help: "crmLeads", value: int(v.leads) },
     ...(adSpend !== null
-      ? [{ label: "CPL", help: "crmCpl" as const, value: money(cpl, currency), change: delta(cpl, cplPrev), lowerIsBetter: true }]
+      ? [{ label: "CPL", help: "crmCpl" as const, value: money(cpl, currency) }]
       : []),
-    { label: "Faturamento", help: "salesRevenue", value: money(v.value, currency), change: delta(v.value, v.prev.value) },
-    { label: "Ticket médio", help: "ticket", value: money(ticket, currency), change: delta(ticket, ratio(v.prev.value, v.prev.won)) },
+    { label: "Faturamento", help: "salesRevenue", value: money(v.value, currency) },
+    { label: "Ticket médio", help: "ticket", value: money(ticket, currency) },
   ];
 
   const funnels = pipeline ? [pipeline] : global;

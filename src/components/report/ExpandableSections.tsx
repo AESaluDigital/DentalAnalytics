@@ -1,10 +1,10 @@
 import { dec, int, money, pct } from "@/lib/format";
-import { EMPTY_ADS, adsKpis, delta, ratio, sumAds } from "@/lib/metrics";
+import { EMPTY_ADS, adsKpis, ratio, sumAds } from "@/lib/metrics";
 import type { MetricKey } from "@/lib/metric-help";
 import type { AdsMetrics, AdsPlatformData, AdsTotals, PlatformResult, ReportData } from "@/lib/types";
 import Collapsible, { type HeadMetric } from "./Collapsible";
 import CrmExpandable, { type SpendRef } from "./CrmExpandable";
-import { KpiGrid, type Kpi } from "./Kpi";
+import { KpiGrid, type KpiItem as Kpi } from "./Kpi";
 import MainChart from "./MainChart";
 import { TopCreatives, TopKeywords } from "./TopLists";
 
@@ -17,20 +17,20 @@ const COLORS = { meta: "var(--series-1)", googleAds: "var(--series-2)", crm: "#0
 
 const isActive = (c: Pick<AdsMetrics, "spend" | "impressions">) => c.spend > 0 || c.impressions > 0;
 
-function adsItems(cur: AdsTotals, prev: AdsTotals, currency: string, clicks: { label: string; help: MetricKey }): Kpi[] {
+/** Métricas básicas, sem comparação com o período anterior. */
+function adsItems(cur: AdsTotals, currency: string, clicks: { label: string; help: MetricKey }): Kpi[] {
   const k = adsKpis(cur);
-  const kp = adsKpis(prev);
   return [
-    { label: "Valor investido", help: "spend", value: money(cur.spend, currency), change: delta(cur.spend, prev.spend) },
-    { label: "Conversões", help: "conversions", value: dec(cur.conversions), change: delta(cur.conversions, prev.conversions) },
-    { label: "CPL", help: "cpl", value: money(k.cpa, currency), change: delta(k.cpa, kp.cpa), lowerIsBetter: true },
-    { label: "% conversão", help: "conversionRate", value: pct(k.conversionRate, 2), change: delta(k.conversionRate, kp.conversionRate) },
-    { label: clicks.label, help: clicks.help, value: int(cur.clicks), change: delta(cur.clicks, prev.clicks) },
-    { label: "CTR", help: "ctr", value: pct(k.ctr, 2), change: delta(k.ctr, kp.ctr) },
+    { label: "Valor investido", help: "spend", value: money(cur.spend, currency) },
+    { label: "Conversões", help: "conversions", value: dec(cur.conversions) },
+    { label: "CPL", help: "cpl", value: money(k.cpa, currency) },
+    { label: "% conversão", help: "conversionRate", value: pct(k.conversionRate, 2) },
+    { label: clicks.label, help: clicks.help, value: int(cur.clicks) },
+    { label: "CTR", help: "ctr", value: pct(k.ctr, 2) },
   ];
 }
 
-/** As mesmas métricas básicas, sem comparação, para o cabeçalho recolhido. */
+/** As mesmas métricas básicas, para o cabeçalho recolhido. */
 const headOf = (items: Kpi[]): HeadMetric[] => items.map((k) => ({ label: k.label, value: k.value }));
 
 function activeNote(n: number, conversionLabel?: string) {
@@ -68,10 +68,9 @@ export function ExpandablePaid({ data }: { data: ReportData }) {
     );
   }
   const cur = paid.reduce((a, x) => sumAds(a, x.p.totals), EMPTY_ADS);
-  const prev = paid.reduce((a, x) => sumAds(a, x.p.previousTotals), EMPTY_ADS);
   const active = paid.reduce((a, x) => a + x.p.campaigns.filter(isActive).length, 0);
   const failed = [data.meta, data.googleAds].some((r) => r.status === "error");
-  const items = adsItems(cur, prev, currency, { label: "Cliques", help: "clicks" });
+  const items = adsItems(cur, currency, { label: "Cliques", help: "clicks" });
   return (
     <Collapsible title={`Geral — ${paid.map((x) => x.label).join(" + ")}`} metrics={headOf(items)}>
       {activeNote(active)}
@@ -87,7 +86,7 @@ export function ExpandablePaid({ data }: { data: ReportData }) {
 export function ExpandableMeta({ data }: { data: ReportData }) {
   if (data.meta.status !== "ok") return <Failed title="Meta Ads" color={COLORS.meta} result={data.meta} />;
   const p = data.meta.data;
-  const items = adsItems(p.totals, p.previousTotals, p.currency, { label: "Cliques no link", help: "linkClicks" });
+  const items = adsItems(p.totals, p.currency, { label: "Cliques no link", help: "linkClicks" });
   return (
     <Collapsible title="Meta Ads" color={COLORS.meta} metrics={headOf(items)}>
       {activeNote(p.campaigns.filter(isActive).length, p.conversionLabel)}
@@ -103,7 +102,7 @@ export function ExpandableMeta({ data }: { data: ReportData }) {
 export function ExpandableGoogle({ data }: { data: ReportData }) {
   if (data.googleAds.status !== "ok") return <Failed title="Google Ads" color={COLORS.googleAds} result={data.googleAds} />;
   const p = data.googleAds.data;
-  const items = adsItems(p.totals, p.previousTotals, p.currency, { label: "Cliques", help: "clicks" });
+  const items = adsItems(p.totals, p.currency, { label: "Cliques", help: "clicks" });
   return (
     <Collapsible title="Google Ads" color={COLORS.googleAds} metrics={headOf(items)}>
       {activeNote(p.campaigns.filter(isActive).length, p.conversionLabel)}
@@ -146,7 +145,6 @@ export function ExpandableCrm({ data }: { data: ReportData }) {
   const currency = paid[0]?.currency ?? "BRL";
   const same = paid.every((p) => p.currency === currency);
   const adSpend = paid.length && same ? paid.reduce((a, p) => a + p.totals.spend, 0) : null;
-  const adSpendPrev = paid.length && same ? paid.reduce((a, p) => a + p.previousTotals.spend, 0) : null;
   const google = data.googleAds.status === "ok" ? data.googleAds.data : null;
   const keywords = byName((google?.breakdown?.keywords ?? []).map((k) => ({ name: k.text, spend: k.spend })), "Google Ads");
 
@@ -164,7 +162,7 @@ export function ExpandableCrm({ data }: { data: ReportData }) {
 
   return (
     <Collapsible title="CRM — Sellbot" color={COLORS.crm} metrics={metrics}>
-      <CrmExpandable data={r.data} range={data.range} currency={currency} adSpend={adSpend} adSpendPrev={adSpendPrev} keywords={keywords} />
+      <CrmExpandable data={r.data} range={data.range} currency={currency} adSpend={adSpend} keywords={keywords} />
     </Collapsible>
   );
 }

@@ -13,6 +13,9 @@ export interface Kpi {
   help: MetricKey;
 }
 
+/** Indicador sem comparação: sem `change`, o cartão não mostra a linha "vs. anterior" (ex.: resumo por canal). */
+export type KpiItem = Omit<Kpi, "change"> & { change?: number | null };
+
 /** Cabeçalho de tabela com o "i" de explicação. */
 export function HelpTh({ label, help }: { label: string; help: MetricKey }) {
   return (
@@ -38,14 +41,14 @@ export function Delta({ change, lowerIsBetter, prevText }: { change: number | nu
   );
 }
 
-export function KpiGrid({ items, roas }: { items: Kpi[]; roas?: React.ReactNode }) {
+export function KpiGrid({ items, roas }: { items: KpiItem[]; roas?: React.ReactNode }) {
   const grid = (
     <div className="kpi-grid">
       {items.map((k, i) => (
         <div key={k.label} className="kpi" style={{ "--i": i + (roas ? 1 : 0) } as React.CSSProperties}>
           <span className="kpi-label">{k.label}<InfoTip label={k.label} text={METRIC_HELP[k.help]} /></span>
           <span className="kpi-value">{k.value}</span>
-          <Delta change={k.change} lowerIsBetter={k.lowerIsBetter} />
+          {k.change !== undefined && <Delta change={k.change} lowerIsBetter={k.lowerIsBetter} />}
         </div>
       ))}
     </div>
