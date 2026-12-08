@@ -1,98 +1,57 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import { eachDay } from "@/lib/dates";
 import { int, money, pct } from "@/lib/format";
 import { delta, ratio } from "@/lib/metrics";
-import type { SellbotData, SellbotEntry, SellbotPipelineData } from "@/lib/types";
+import type { DateRange, SellbotData, SellbotEntry, SellbotPipelineData } from "@/lib/types";
+import { DailyLineChart } from "./Charts";
 import { KpiGrid, type Kpi } from "./Kpi";
-import UtmTree from "./UtmTree";
 
 const OPEN_COLOR = "#00A86B";
 const WON_COLOR = "var(--series-3)";
 const LOST_COLOR = "var(--bad)";
 
-/** Algo pago no relatório (campanha, palavra-chave ou anúncio) para cruzar com a origem do lead. */
+/** Algo pago no relatório (ex.: palavra-chave do Google) para cruzar com a origem do lead. */
 export interface SpendRef {
-  id?: string;
   name: string;
-  /** Ex.: "Meta Ads", "Google Ads". */
+  /** Ex.: "Google Ads". */
   platform?: string;
   spend: number;
 }
 
 interface Props {
   data: SellbotData;
+  range: DateRange;
   currency: string;
   /** Investimento em anúncios (Meta + Google) no período e no anterior; null sem mídia paga. */
   adSpend: number | null;
   adSpendPrev: number | null;
-  campaigns: SpendRef[];
   keywords: SpendRef[];
-  ads: SpendRef[];
 }
-
-type Tab = "campaigns" | "utms" | "keywords" | "ads";
-
-const TABS: { key: Tab; label: string }[] = [
-  { key: "campaigns", label: "Campanhas" },
-  { key: "utms", label: "UTMs" },
-  { key: "keywords", label: "Palavras-chave" },
-  { key: "ads", label: "Anúncios" },
-];
 
 const norm = (s: string) => s.trim().toLowerCase();
 
-interface OriginRow {
+interface KeywordRow {
   key: string;
   label: string;
-  sub?: string;
   leads: number;
   won: number;
   value: number;
-  /** Investimento quando a origem bate com uma campanha/palavra-chave/anúncio do relatório. */
+  /** Investimento quando a palavra-chave do lead bate com uma do Google Ads deste relatório. */
   spend: number | null;
 }
 
-/** Índice por nome e, para itens da Meta, também pelo ID (IDs de plataformas diferentes podem coincidir). */
-function indexRefs(refs: SpendRef[]): Map<string, SpendRef> {
-  const m = new Map<string, SpendRef>();
-  for (const r of refs) {
-    if (r.id && r.platform === "Meta Ads") m.set(`meta-id:${norm(r.id)}`, r);
-    if (!m.has(norm(r.name))) m.set(norm(r.name), r);
-  }
-  return m;
-}
-
-/** O que o lead traz sobre a origem: ID da Meta (quando veio pelo Lead Ads) e nomes (UTM, campanha). */
-interface OriginOf {
-  metaId?: string | null;
-  names: (string | null)[];
-}
-
-/**
- * Agrupa os leads por origem. Quando a origem bate com algo pago do relatório (pelo ID ou nome),
- * os leads se juntam nesse item e ganham investimento e CPL.
- */
-function groupOrigin(entries: SellbotEntry[], originOf: (e: SellbotEntry) => OriginOf, refs: SpendRef[]): OriginRow[] {
-  const index = indexRefs(refs);
-  const rows = new Map<string, OriginRow>();
+/** Leads por palavra-chave (utm_term), com o investimento da palavra-chave do Google quando o texto bate. */
+function byKeyword(entries: SellbotEntry[], refs: SpendRef[]): KeywordRow[] {
+  const index = new Map(refs.map((r) => [norm(r.name), r]));
+  const rows = new Map<string, KeywordRow>();
   for (const e of entries) {
-    const o = originOf(e);
-    const metaId = o.metaId?.trim() || null;
-    const names = o.names.filter((v): v is string => Boolean(v?.trim())).map((v) => v.trim());
-    if (!metaId && !names.length) continue;
-    const ref = (metaId ? index.get(`meta-id:${norm(metaId)}`) : undefined) ?? names.map((v) => index.get(norm(v))).find(Boolean) ?? null;
-    const fallback = names.length ? names[names.length - 1] : `Campanha da Meta ${metaId}`;
-    const key = ref ? `ref:${ref.platform ?? ""}:${ref.id ?? norm(ref.name)}` : norm(fallback);
-    const row = rows.get(key) ?? {
-      key,
-      label: ref ? ref.name : fallback,
-      sub: ref?.platform,
-      leads: 0,
-      won: 0,
-      value: 0,
-      spend: ref ? ref.spend : null,
-    };
+    const term = e.utm.term?.trim();
+    if (!term) continue;
+    const key = norm(term);
+    const ref = index.get(key);
+    const row = rows.get(key) ?? { key, label: ref?.name ?? term, leads: 0, won: 0, value: 0, spend: ref ? ref.spend : null };
     row.leads++;
     if (e.status === "won") {
       row.won++;
@@ -103,23 +62,16 @@ function groupOrigin(entries: SellbotEntry[], originOf: (e: SellbotEntry) => Ori
   return [...rows.values()].sort((a, b) => b.leads - a.leads || b.value - a.value);
 }
 
-function OriginTable({ rows, head, currency, missing, missingText }: {
-  rows: OriginRow[];
-  head: string;
-  currency: string;
-  /** Leads sem esta informação. */
-  missing: number;
-  missingText: string;
-}) {
+function KeywordTable({ rows, currency, missing }: { rows: KeywordRow[]; currency: string; missing: number }) {
   const withSpend = rows.some((r) => r.spend !== null);
   return (
     <div className="stack" style={{ gap: 8 }}>
-      {rows.length === 0 ? <p className="muted" style={{ margin: 0 }}>Nenhum lead com {missingText} no período.</p> : (
+      {rows.length === 0 ? <p className="muted" style={{ margin: 0 }}>Nenhum lead com palavra-chave (utm_term) no período.</p> : (
         <div className="table-wrap">
           <table>
             <thead>
               <tr>
-                <th>{head}</th>
+                <th>Palavra-chave (utm_term)</th>
                 <th className="num">Leads</th>
                 <th className="num">Vendas</th>
                 <th className="num">Conv.</th>
@@ -131,10 +83,7 @@ function OriginTable({ rows, head, currency, missing, missingText }: {
             <tbody>
               {rows.map((r) => (
                 <tr key={r.key}>
-                  <td className="name">
-                    {r.label}
-                    {r.sub && <span className="tree-count">{r.sub}</span>}
-                  </td>
+                  <td className="name">{r.label}</td>
                   <td className="num">{int(r.leads)}</td>
                   <td className="num">{int(r.won)}</td>
                   <td className="num">{pct(ratio(r.won, r.leads), 1)}</td>
@@ -148,7 +97,10 @@ function OriginTable({ rows, head, currency, missing, missingText }: {
         </div>
       )}
       {missing > 0 && (
-        <p className="muted small" style={{ margin: 0 }}>ⓘ {int(missing)} lead{missing > 1 ? "s" : ""} sem {missingText}.</p>
+        <p className="muted small" style={{ margin: 0 }}>
+          ⓘ {int(missing)} lead{missing > 1 ? "s" : ""} sem palavra-chave (utm_term).
+          {withSpend ? " Investimento e CPL aparecem quando a palavra-chave bate com uma do Google Ads deste relatório." : ""}
+        </p>
       )}
     </div>
   );
@@ -207,11 +159,10 @@ function StageTable({ pipeline, currency }: { pipeline: SellbotPipelineData; cur
   );
 }
 
-/** Corpo da seção CRM do resumo por canal: indicadores, origem dos leads e etapas do funil. */
-export default function CrmExpandable({ data, currency, adSpend, adSpendPrev, campaigns, keywords, ads }: Props) {
+/** Corpo da seção CRM do resumo por canal: indicadores, entrada de leads por dia, palavras-chave e etapas do funil. */
+export default function CrmExpandable({ data, range, currency, adSpend, adSpendPrev, keywords }: Props) {
   const global = useMemo(() => data.pipelines.filter((p) => p.inGlobal), [data.pipelines]);
   const [sel, setSel] = useState<string>("global");
-  const [tab, setTab] = useState<Tab>("campaigns");
   const pipeline = data.pipelines.find((p) => p.id === sel) ?? null;
   const picked = useMemo(() => (pipeline ? [pipeline] : global), [pipeline, global]);
 
@@ -223,17 +174,16 @@ export default function CrmExpandable({ data, currency, adSpend, adSpendPrev, ca
     return { entries, leads: entries.length, won: won.length, value: won.reduce((a, e) => a + e.value, 0), prev };
   }, [picked]);
 
-  const origin = useMemo(() => {
-    const e = v.entries;
-    return {
-      campaigns: groupOrigin(e, (x) => ({ metaId: x.metaCampaignId, names: [x.utm.campaign, x.campaign] }), campaigns),
-      noCampaign: e.filter((x) => !x.metaCampaignId && !x.utm.campaign?.trim() && !x.campaign?.trim()).length,
-      keywords: groupOrigin(e, (x) => ({ names: [x.utm.term] }), keywords),
-      noKeyword: e.filter((x) => !x.utm.term?.trim()).length,
-      ads: groupOrigin(e, (x) => ({ names: [x.utm.content] }), ads),
-      noAd: e.filter((x) => !x.utm.content?.trim()).length,
-    };
-  }, [v.entries, campaigns, keywords, ads]);
+  const daily = useMemo(() => {
+    const count = new Map<string, number>();
+    for (const e of v.entries) count.set(e.date, (count.get(e.date) ?? 0) + 1);
+    return eachDay(range).map((date) => ({ date, leads: count.get(date) ?? 0 }));
+  }, [v.entries, range]);
+
+  const kw = useMemo(
+    () => ({ rows: byKeyword(v.entries, keywords), missing: v.entries.filter((e) => !e.utm.term?.trim()).length }),
+    [v.entries, keywords],
+  );
 
   const ticket = ratio(v.value, v.won);
   const cpl = adSpend === null ? null : ratio(adSpend, v.leads);
@@ -272,28 +222,14 @@ export default function CrmExpandable({ data, currency, adSpend, adSpendPrev, ca
 
       <KpiGrid items={items} />
 
+      <div>
+        <h3 className="chart-title">Entrada de leads por dia</h3>
+        <DailyLineChart data={daily} format="int" series={[{ key: "leads", label: "Leads", color: OPEN_COLOR }]} />
+      </div>
+
       <div className="stack" style={{ gap: 10 }}>
-        <div className="row between">
-          <h3 className="chart-title" style={{ margin: 0 }}>Origem dos leads</h3>
-          <div className="seg small-seg no-print" role="group" aria-label="Origem dos leads">
-            {TABS.map((t) => (
-              <button key={t.key} type="button" className="btn" aria-pressed={tab === t.key} onClick={() => setTab(t.key)}>{t.label}</button>
-            ))}
-          </div>
-        </div>
-        {tab === "campaigns" && (
-          <OriginTable rows={origin.campaigns} head="Campanha" currency={currency} missing={origin.noCampaign} missingText="campanha identificada" />
-        )}
-        {tab === "utms" && (v.entries.length ? <UtmTree entries={v.entries} currency={currency} /> : <p className="muted" style={{ margin: 0 }}>Nenhum lead no período.</p>)}
-        {tab === "keywords" && (
-          <OriginTable rows={origin.keywords} head="Palavra-chave (utm_term)" currency={currency} missing={origin.noKeyword} missingText="palavra-chave (utm_term)" />
-        )}
-        {tab === "ads" && (
-          <OriginTable rows={origin.ads} head="Anúncio (utm_content)" currency={currency} missing={origin.noAd} missingText="anúncio identificado (utm_content)" />
-        )}
-        <p className="muted small" style={{ margin: 0 }}>
-          Investimento e CPL aparecem quando a origem do lead bate (pelo ID ou nome) com uma campanha, palavra-chave ou anúncio deste relatório.
-        </p>
+        <h3 className="chart-title" style={{ margin: 0 }}>Palavras-chave que geraram leads</h3>
+        <KeywordTable rows={kw.rows} currency={currency} missing={kw.missing} />
       </div>
 
       <div className="stack" style={{ gap: 10 }}>

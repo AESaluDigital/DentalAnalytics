@@ -23,9 +23,9 @@ export const SECTIONS = [
   { key: "qualification", label: "Qualificação dos leads — perfil, etiquetas e motivos de perda (Sellbot)" },
   { key: "team", label: "Análise da equipe e pontos de atenção — tempo de resposta, contatos e agendamentos por responsável (Sellbot)" },
   { key: "paidSummary", label: "Geral (expansível) — investimento, conversões, CPL, % conversão, cliques e CTR das campanhas ativas + gráfico diário" },
-  { key: "metaSummary", label: "Meta Ads (expansível) — indicadores, gráfico diário e cascata campanha › conjunto › anúncio com prévia" },
-  { key: "googleSummary", label: "Google Ads (expansível) — indicadores, gráfico diário e cascata campanha › grupo › palavras-chave" },
-  { key: "crmSummary", label: "CRM (expansível) — investimento, leads, CPL, faturamento, ticket médio, origem dos leads e etapas do funil (Sellbot)" },
+  { key: "metaSummary", label: "Meta Ads (expansível) — indicadores, gráfico diário e os 10 melhores criativos do período" },
+  { key: "googleSummary", label: "Google Ads (expansível) — indicadores, gráfico diário e as 15 melhores palavras-chave do período" },
+  { key: "crmSummary", label: "CRM (expansível) — investimento, leads, CPL, faturamento, ticket médio, leads por dia, palavras-chave e etapas do funil (Sellbot)" },
 ] as const;
 
 /** Seções novas: ficam desligadas em modelos antigos e no relatório completo (só aparecem quando o modelo pede). */

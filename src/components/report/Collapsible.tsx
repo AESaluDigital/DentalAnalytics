@@ -13,14 +13,21 @@ export function ExpandAllProvider({ children }: { children: React.ReactNode }) {
   return <ExpandAll.Provider value={true}>{children}</ExpandAll.Provider>;
 }
 
+export interface HeadMetric {
+  label: string;
+  value: string;
+}
+
 /**
  * Seção do relatório que começa recolhida. O conteúdo (gráficos e tabelas) só é montado ao abrir;
  * ao imprimir/exportar PDF, abre sozinha para o conteúdo sair no arquivo.
  */
-export default function Collapsible({ title, summary, color, children }: {
+export default function Collapsible({ title, metrics, note, color, children }: {
   title: string;
-  /** Números principais, visíveis mesmo com a seção recolhida. */
-  summary?: React.ReactNode;
+  /** Métricas básicas, visíveis com a seção recolhida (aberta, os indicadores completos ficam no corpo). */
+  metrics?: HeadMetric[];
+  /** Aviso curto ao lado do título (ex.: dados indisponíveis). */
+  note?: string;
   color?: string;
   children: React.ReactNode;
 }) {
@@ -47,9 +54,16 @@ export default function Collapsible({ title, summary, color, children }: {
           <span className="collapsible-chevron" aria-hidden>▸</span>
           {color && <span className="swatch" style={{ background: color }} aria-hidden />}
           <span className="collapsible-title">{title}</span>
-          {summary && <span className="collapsible-summary">{summary}</span>}
+          {note && <span className="collapsible-note">{note}</span>}
         </button>
       </h2>
+      {!open && metrics && metrics.length > 0 && (
+        <dl className="collapsible-metrics" onClick={() => setOpen(true)}>
+          {metrics.map((m) => (
+            <div key={m.label}><dt>{m.label}</dt><dd>{m.value}</dd></div>
+          ))}
+        </dl>
+      )}
       {open && <div id={id} className="collapsible-body">{children}</div>}
     </section>
   );

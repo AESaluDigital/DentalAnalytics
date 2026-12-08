@@ -2,7 +2,7 @@
 
 import { Fragment, useMemo, useState } from "react";
 import { dec } from "@/lib/format";
-import { adsCols, compactCols, MATCH_LABEL, type MetricCol } from "@/lib/metric-cols";
+import { adsCols, MATCH_LABEL, type MetricCol } from "@/lib/metric-cols";
 import { METRIC_HELP } from "@/lib/metric-help";
 import type { AdsCampaignRow, AdsMetrics, GadsKeywordRow, GadsSearchTermRow, GoogleAdsBreakdown } from "@/lib/types";
 import InfoTip from "../InfoTip";
@@ -13,8 +13,6 @@ interface Props {
   currency: string;
   totalSpend: number;
   hasValue: boolean;
-  /** Só investimento, conversões e CPL (resumo por canal). */
-  compact?: boolean;
 }
 
 type View = "cascade" | "terms";
@@ -67,8 +65,8 @@ function MatchBadge({ type }: { type: string | null }) {
   return <span className={`match match-${type.toLowerCase()}`}>{MATCH_LABEL[type] ?? type}</span>;
 }
 
-export default function GoogleAdsDrilldown({ campaigns, breakdown, currency, totalSpend, hasValue, compact }: Props) {
-  const cols = useMemo(() => (compact ? compactCols(currency) : adsCols(currency, totalSpend, hasValue)), [compact, currency, totalSpend, hasValue]);
+export default function GoogleAdsDrilldown({ campaigns, breakdown, currency, totalSpend, hasValue }: Props) {
+  const cols = useMemo(() => adsCols(currency, totalSpend, hasValue), [currency, totalSpend, hasValue]);
   const [view, setView] = useState<View>("cascade");
   const [openCampaigns, setOpenCampaigns] = useState<Set<string>>(new Set());
   const [openGroups, setOpenGroups] = useState<Map<string, Sub>>(new Map());
