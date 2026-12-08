@@ -1,7 +1,17 @@
 "use client";
 
-import { useEffect, useId, useState } from "react";
+import { createContext, useContext, useEffect, useId, useState } from "react";
 import { flushSync } from "react-dom";
+
+/** Evento disparado pelo botão de PDF antes de imprimir: abre as seções a tempo de os gráficos desenharem. */
+export const EXPAND_EVENT = "report:expand";
+
+const ExpandAll = createContext(false);
+
+/** Abre todas as seções expansíveis de dentro (ex.: página que junta vários relatórios para PDF). */
+export function ExpandAllProvider({ children }: { children: React.ReactNode }) {
+  return <ExpandAll.Provider value={true}>{children}</ExpandAll.Provider>;
+}
 
 /**
  * Seção do relatório que começa recolhida. O conteúdo (gráficos e tabelas) só é montado ao abrir;
@@ -14,13 +24,20 @@ export default function Collapsible({ title, summary, color, children }: {
   color?: string;
   children: React.ReactNode;
 }) {
-  const [open, setOpen] = useState(false);
+  const expandAll = useContext(ExpandAll);
+  const [open, setOpen] = useState(expandAll);
   const id = useId();
 
   useEffect(() => {
+    const expand = () => setOpen(true);
+    // Ctrl+P direto: abre na hora (gráficos podem não ter tempo de desenhar; o botão "Exportar PDF" espera).
     const onPrint = () => flushSync(() => setOpen(true));
+    window.addEventListener(EXPAND_EVENT, expand);
     window.addEventListener("beforeprint", onPrint);
-    return () => window.removeEventListener("beforeprint", onPrint);
+    return () => {
+      window.removeEventListener(EXPAND_EVENT, expand);
+      window.removeEventListener("beforeprint", onPrint);
+    };
   }, []);
 
   return (

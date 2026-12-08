@@ -3,6 +3,8 @@ import { can, requirePermission } from "@/lib/auth";
 import { ensureSchema, query } from "@/lib/db";
 import { formatDateBr, isIsoDate, todayIso } from "@/lib/dates";
 import BulkReports from "@/components/BulkReports";
+import ReportsTable from "@/components/ReportsTable";
+import { env } from "@/lib/env";
 import { listTemplates } from "@/lib/templates";
 
 export const dynamic = "force-dynamic";
@@ -19,6 +21,9 @@ interface Row {
   created_at: Date;
   author: string | null;
   has_analysis: boolean;
+  share_token: string;
+  share_expires_at: Date | null;
+  share_revoked: boolean;
 }
 
 export default async function ReportsPage({ searchParams }: { searchParams: Promise<{ client?: string; start?: string; end?: string; template?: string }> }) {
@@ -37,7 +42,8 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
     ),
     query<Row>(
       `SELECT r.id, r.client_id, c.name AS client, r.period_start, r.period_end, r.created_at,
-              u.name AS author, (r.analysis IS NOT NULL) AS has_analysis
+              u.name AS author, (r.analysis IS NOT NULL) AS has_analysis,
+              r.share_token, r.share_expires_at, r.share_revoked
        FROM reports r JOIN clients c ON c.id = r.client_id LEFT JOIN users u ON u.id = r.created_by
        WHERE ($1::int IS NULL OR r.client_id = $1)
        ORDER BY r.created_at DESC LIMIT 200`,
@@ -46,6 +52,23 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
     can(user, "export_reports") ? listTemplates() : Promise.resolve([]),
   ]);
   const tplParam = Number(sp.template);
+  const canExport = can(user, "export_reports");
+  const now = new Date();
+  const rows = reports.map((r) => {
+    const state = r.share_revoked ? "revogado" as const : r.share_expires_at && r.share_expires_at < now ? "expirado" as const : "ativo" as const;
+    return {
+      id: r.id,
+      clientId: r.client_id,
+      client: r.client,
+      period: `${formatDateBr(r.period_start)} – ${formatDateBr(r.period_end)}`,
+      createdAt: r.created_at.toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo" }),
+      author: r.author,
+      hasAnalysis: r.has_analysis,
+      // Links só para quem pode compartilhar.
+      shareUrl: canExport && state === "ativo" ? new URL(`/r/${r.share_token}`, env().APP_URL).toString() : null,
+      shareState: state,
+    };
+  });
 
   return (
     <div className="stack">
@@ -85,29 +108,7 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
       </form>
 
       <div className="card">
-        {reports.length === 0 ? (
-          <p className="muted" style={{ margin: 0 }}>Nenhum relatório gerado ainda.</p>
-        ) : (
-          <div className="table-wrap">
-            <table>
-              <thead>
-                <tr><th>Cliente</th><th>Período</th><th>Gerado em</th><th>Por</th><th>Análise IA</th><th /></tr>
-              </thead>
-              <tbody>
-                {reports.map((r) => (
-                  <tr key={r.id}>
-                    <td className="name"><Link href={`/clients/${r.client_id}`}>{r.client}</Link></td>
-                    <td>{formatDateBr(r.period_start)} – {formatDateBr(r.period_end)}</td>
-                    <td>{r.created_at.toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo" })}</td>
-                    <td>{r.author ?? "—"}</td>
-                    <td>{r.has_analysis ? <span className="badge status-ok">sim</span> : <span className="muted">—</span>}</td>
-                    <td className="actions"><Link className="btn small-btn" href={`/reports/${r.id}`}>Abrir</Link></td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
+        <ReportsTable rows={rows} canExport={canExport} />
       </div>
     </div>
   );

@@ -1282,3 +1282,9 @@ tr.st-schedule td { background: color-mix(in srgb, var(--brand-teal) 8%, transpa
 .collapsible.is-open .collapsible-chevron { transform: rotate(90deg); }
 .collapsible-body { display: flex; flex-direction: column; gap: 18px; margin-top: 18px; }
 @media print { .collapsible-chevron { display: none; } .collapsible { break-inside: auto; } }
+
+/* Vários relatórios num PDF: cada um começa numa página nova */
+.print-break { margin-top: 48px; padding-top: 48px; border-top: 2px dashed var(--border); }
+@media print { .print-break { break-before: page; margin-top: 0; padding-top: 0; border-top: 0; } }
+.share-bar { padding-bottom: 12px; border-bottom: 1px solid var(--border); }
+tr.is-selected td { background: color-mix(in srgb, var(--brand-teal) 8%, transparent); }
