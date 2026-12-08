@@ -8,6 +8,8 @@ const optional = z
 
 const schema = z.object({
   APP_URL: z.string().url(),
+  /** Domínio dos links públicos de relatório (padrão: domínio oficial), independente do endereço do deploy. */
+  SHARE_URL: z.string().url().default("https://dentalanalytics.saludigital.com.br"),
   SESSION_SECRET: z.string().min(32, "SESSION_SECRET precisa de ao menos 32 caracteres"),
   SHARE_LINK_DAYS: z.coerce.number().int().min(0).default(90),
 

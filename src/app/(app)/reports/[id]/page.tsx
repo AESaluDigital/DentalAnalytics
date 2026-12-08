@@ -2,7 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { can, requirePermission } from "@/lib/auth";
 import { ensureSchema, queryOne } from "@/lib/db";
-import { env } from "@/lib/env";
+import { shareUrl } from "@/lib/share";
 import { deleteReportAction, revokeShareAction, rotateShareAction } from "@/lib/actions/reports";
 import CopyLink from "@/components/CopyLink";
 import PrintButton from "@/components/PrintButton";
@@ -38,7 +38,7 @@ export default async function ReportPage({ params }: { params: Promise<{ id: str
   if (!r) notFound();
 
   const template = sanitizeLayout(r.template);
-  const shareUrl = new URL(`/r/${r.share_token}`, env().APP_URL).toString();
+  const link = shareUrl(r.share_token);
   const expired = r.share_expires_at !== null && r.share_expires_at < new Date();
   const shareActive = !r.share_revoked && !expired;
   // Relatório salvo antes de o cliente conectar a Sellbot: avisa que um novo relatório traz as vendas.
@@ -66,7 +66,7 @@ export default async function ReportPage({ params }: { params: Promise<{ id: str
           </span>
         </div>
         {shareActive ? (
-          <CopyLink url={shareUrl} />
+          <CopyLink url={link} />
         ) : (
           <p className="muted">O link público está desativado. Gere um novo link para compartilhar.</p>
         )}

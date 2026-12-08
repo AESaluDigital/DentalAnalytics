@@ -38,7 +38,7 @@ A partir daí, todo commit que altera `db/schema.sql` aplica o schema no Supabas
 Para pular uma vez: `SKIP_SUPABASE=1 git commit ...`.
 
 Produção: `npm run build` e depois `npm start`, atrás de HTTPS (o cookie de sessão é `secure` em produção).
-Defina `APP_URL` com o domínio público, porque ele é usado para montar os links compartilhados.
+Defina `APP_URL` com o endereço do app (login do Google/Meta). Os links compartilhados de relatório usam `SHARE_URL`, que por padrão é o domínio oficial (`https://dentalanalytics.saludigital.com.br`).
 
 ### Usuários
 

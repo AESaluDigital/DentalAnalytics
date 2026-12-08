@@ -4,7 +4,7 @@ import { ensureSchema, query } from "@/lib/db";
 import { formatDateBr, isIsoDate, todayIso } from "@/lib/dates";
 import BulkReports from "@/components/BulkReports";
 import ReportsTable from "@/components/ReportsTable";
-import { env } from "@/lib/env";
+import { shareUrl } from "@/lib/share";
 import { listTemplates } from "@/lib/templates";
 
 export const dynamic = "force-dynamic";
@@ -65,7 +65,7 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
       author: r.author,
       hasAnalysis: r.has_analysis,
       // Links só para quem pode compartilhar.
-      shareUrl: canExport && state === "ativo" ? new URL(`/r/${r.share_token}`, env().APP_URL).toString() : null,
+      shareUrl: canExport && state === "ativo" ? shareUrl(r.share_token) : null,
       shareState: state,
     };
   });
