@@ -56,6 +56,15 @@ export function adsCols(currency: string, totalSpend: number, hasValue: boolean)
   return cols;
 }
 
+/** Colunas enxutas: investimento, conversões e CPL (resumo por canal). */
+export function compactCols(currency: string): MetricCol[] {
+  return [
+    { key: "spend", label: "Investimento", help: "spend", value: (m) => money(m.spend, currency) },
+    { key: "conv", label: "Conversões", help: "conversions", value: (m) => dec(m.conversions) },
+    { key: "cpl", label: "CPL", help: "cpl", value: (m) => money(ratio(m.spend, m.conversions), currency) },
+  ];
+}
+
 export const MATCH_LABEL: Record<string, string> = {
   EXACT: "Exata",
   PHRASE: "Frase",

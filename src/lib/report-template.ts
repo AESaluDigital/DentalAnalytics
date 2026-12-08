@@ -22,10 +22,17 @@ export const SECTIONS = [
   { key: "funnel", label: "Agendamentos — avanço etapa a etapa até o agendamento (Sellbot)" },
   { key: "qualification", label: "Qualificação dos leads — perfil, etiquetas e motivos de perda (Sellbot)" },
   { key: "team", label: "Análise da equipe e pontos de atenção — tempo de resposta, contatos e agendamentos por responsável (Sellbot)" },
+  { key: "paidSummary", label: "Geral (expansível) — investimento, conversões, CPL, % conversão, cliques e CTR das campanhas ativas + gráfico diário" },
+  { key: "metaSummary", label: "Meta Ads (expansível) — indicadores, gráfico diário e cascata campanha › conjunto › anúncio com prévia" },
+  { key: "googleSummary", label: "Google Ads (expansível) — indicadores, gráfico diário e cascata campanha › grupo › palavras-chave" },
+  { key: "crmSummary", label: "CRM (expansível) — investimento, leads, CPL, faturamento, ticket médio, origem dos leads e etapas do funil (Sellbot)" },
 ] as const;
 
 /** Seções novas: ficam desligadas em modelos antigos e no relatório completo (só aparecem quando o modelo pede). */
-export const OPT_IN_SECTIONS: readonly SectionKey[] = ["leadsIntake", "campaigns", "keywords", "funnel", "qualification", "team"];
+export const OPT_IN_SECTIONS: readonly SectionKey[] = [
+  "leadsIntake", "campaigns", "keywords", "funnel", "qualification", "team",
+  "paidSummary", "metaSummary", "googleSummary", "crmSummary",
+];
 /** Seções que precisam da análise do processo comercial na Sellbot (consulta mais pesada). */
 const CRM_SECTIONS: readonly SectionKey[] = ["leadsIntake", "funnel", "qualification", "team"];
 
@@ -124,7 +131,8 @@ export const DEFAULT_LAYOUT: ReportLayout = {
   cards: [
     { title: "Resultado da mídia paga", metrics: ["ads:spend", "ads:conversions", "ads:cpa", "ads:ctr", "ads:cpc"] },
   ],
-  sections: { analysis: true, overview: true, sales: true, meta: true, google: true, ga4: true, leadsIntake: false, campaigns: false, keywords: false, funnel: false, qualification: false, team: false },
+  sections: { analysis: true, overview: true, sales: true, meta: true, google: true, ga4: true, leadsIntake: false, campaigns: false, keywords: false, funnel: false, qualification: false, team: false,
+    paidSummary: false, metaSummary: false, googleSummary: false, crmSummary: false },
 };
 
 /** Modelo pronto: visão estratégica do processo comercial (criado uma vez em cada instalação). */
@@ -134,9 +142,27 @@ export const STRATEGIC_TEMPLATE: { name: string; layout: ReportLayout } = {
     cards: [
       { title: "Resultado do período", metrics: ["ads:spend", "ads:clicks", "ads:conversions", "ads:cpa", "crm:leads", "crm:cpl"] },
     ],
-    sections: { analysis: true, overview: false, sales: false, meta: false, google: false, ga4: false, leadsIntake: true, campaigns: true, keywords: true, funnel: true, qualification: true, team: true },
+    sections: { analysis: true, overview: false, sales: false, meta: false, google: false, ga4: false, leadsIntake: true, campaigns: true, keywords: true, funnel: true, qualification: true, team: true,
+      paidSummary: false, metaSummary: false, googleSummary: false, crmSummary: false },
   },
 };
+
+/** Modelo pronto: resumo por canal em seções expansíveis, que abrem recolhidas (criado uma vez em cada instalação). */
+export const EXPANDABLE_TEMPLATE: { name: string; layout: ReportLayout } = {
+  name: "Resumo por canal — geral, Meta, Google e CRM (expansível)",
+  layout: {
+    cards: [],
+    sections: { analysis: false, overview: false, sales: false, meta: false, google: false, ga4: false,
+      leadsIntake: false, campaigns: false, keywords: false, funnel: false, qualification: false, team: false,
+      paidSummary: true, metaSummary: true, googleSummary: true, crmSummary: true },
+  },
+};
+
+/** Modelos prontos: cada um criado uma única vez por instalação (a marca fica em app_flags). */
+export const SEED_TEMPLATES = [
+  { flag: "template:strategic", ...STRATEGIC_TEMPLATE },
+  { flag: "template:expandable", ...EXPANDABLE_TEMPLATE },
+];
 
 /** Valida e normaliza um modelo vindo do formulário ou do banco. */
 export function sanitizeLayout(raw: unknown): ReportLayout | null {

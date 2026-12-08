@@ -1,6 +1,6 @@
 import "server-only";
 import { ensureSchema, query, queryOne } from "./db";
-import { STRATEGIC_TEMPLATE, sanitizeLayout, type ReportLayout } from "./report-template";
+import { SEED_TEMPLATES, sanitizeLayout, type ReportLayout } from "./report-template";
 
 /** Modelos de relatório salvos e o modelo padrão de cada cliente. */
 
@@ -14,21 +14,20 @@ export interface TemplateRow {
   clientIds: number[];
 }
 
-/** Cria o modelo estratégico uma única vez (se for apagado, não volta). */
+/** Cria os modelos prontos uma única vez cada (se um for apagado, não volta). */
 let seeded = false;
 async function seedTemplates(): Promise<void> {
   if (seeded) return;
   try {
-    const first = await query("INSERT INTO app_flags (key) VALUES ('template:strategic') ON CONFLICT DO NOTHING RETURNING key");
-    if (first.length) {
-      await query("INSERT INTO report_templates (name, layout, created_by) VALUES ($1, $2, NULL)", [
-        STRATEGIC_TEMPLATE.name,
-        JSON.stringify(STRATEGIC_TEMPLATE.layout),
-      ]);
+    for (const t of SEED_TEMPLATES) {
+      const first = await query("INSERT INTO app_flags (key) VALUES ($1) ON CONFLICT DO NOTHING RETURNING key", [t.flag]);
+      if (first.length) {
+        await query("INSERT INTO report_templates (name, layout, created_by) VALUES ($1, $2, NULL)", [t.name, JSON.stringify(t.layout)]);
+      }
     }
     seeded = true;
   } catch (err) {
-    console.error("[templates] não foi possível criar o modelo estratégico", err);
+    console.error("[templates] não foi possível criar os modelos prontos", err);
   }
 }
 

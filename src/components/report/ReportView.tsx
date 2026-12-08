@@ -1,12 +1,14 @@
 import { formatDateBr } from "@/lib/dates";
-import { dec, int, money, pct, signedPct } from "@/lib/format";
+import { dec, int, money, pct } from "@/lib/format";
 import { EMPTY_ADS, adsKpis, delta, ratio, sumAds } from "@/lib/metrics";
 import { roasText, roasTone, roasValue } from "@/lib/metric-cols";
 import { crmRevenueByPlatform, type AdPlatform } from "@/lib/attribution";
-import { METRIC_HELP, type MetricKey } from "@/lib/metric-help";
+import { METRIC_HELP } from "@/lib/metric-help";
 import { OPT_IN_SECTIONS, metricValue, type ReportLayout, type SectionKey } from "@/lib/report-template";
 import type { AdsPlatformData, ConversionTypeRow, Ga4Data, PlatformResult, ReportAnalysis, ReportData } from "@/lib/types";
 import { CategoryBarChart, DailyBarChart, DailyLineChart } from "./Charts";
+import { ExpandableCrm, ExpandableGoogle, ExpandableMeta, ExpandablePaid } from "./ExpandableSections";
+import { Delta, HelpTh, KpiGrid, type Kpi } from "./Kpi";
 import GoogleAdsDrilldown from "./GoogleAdsDrilldown";
 import MetaAdsDrilldown from "./MetaAdsDrilldown";
 import MainChart from "./MainChart";
@@ -18,67 +20,6 @@ import Logo from "../Logo";
 const COLORS = { meta: "var(--series-1)", googleAds: "var(--series-2)", ga4: "var(--series-3)" };
 
 /* ---------- peças ---------- */
-
-interface Kpi {
-  label: string;
-  value: string;
-  change: number | null;
-  /** true quando queda é boa (custos: CPC, CPM, CPA) */
-  lowerIsBetter?: boolean;
-  help: MetricKey;
-}
-
-/** Cabeçalho de tabela com o "i" de explicação. */
-function HelpTh({ label, help }: { label: string; help: MetricKey }) {
-  return (
-    <th className="num">
-      <span className="th-help">{label}<InfoTip label={label} text={METRIC_HELP[help]} /></span>
-    </th>
-  );
-}
-
-function Delta({ change, lowerIsBetter, prevText }: { change: number | null; lowerIsBetter?: boolean; prevText?: string }) {
-  const good = change === null || change === 0 ? null : (change > 0) !== !!lowerIsBetter;
-  return (
-    <span className={`kpi-delta ${good === null ? "" : good ? "up-good" : "down-bad"}`}>
-      {change === null ? (
-        <span className="muted">sem comparação</span>
-      ) : (
-        <>
-          <span aria-hidden>{change > 0 ? "▲" : change < 0 ? "▼" : "■"}</span> {signedPct(change)}
-          <span className="muted"> vs. anterior{prevText ? ` (${prevText})` : ""}</span>
-        </>
-      )}
-    </span>
-  );
-}
-
-function KpiGrid({ items, roas }: { items: Kpi[]; roas?: React.ReactNode }) {
-  const grid = (
-    <div className="kpi-grid">
-      {items.map((k, i) => (
-        <div key={k.label} className="kpi" style={{ "--i": i + (roas ? 1 : 0) } as React.CSSProperties}>
-          <span className="kpi-label">{k.label}<InfoTip label={k.label} text={METRIC_HELP[k.help]} /></span>
-          <span className="kpi-value">{k.value}</span>
-          <Delta change={k.change} lowerIsBetter={k.lowerIsBetter} />
-        </div>
-      ))}
-    </div>
-  );
-  // ROAS fica numa coluna própria à esquerda; os demais indicadores formam uma grade alinhada à direita.
-  if (!roas) return grid;
-  // Colunas conforme a quantidade, para as linhas ficarem completas ao lado do ROAS.
-  const n = items.length;
-  // 3 ou 4 colunas (cartões largos o bastante para o valor), escolhendo a que deixa menos espaço vazio.
-  const empty = (c: number) => (c - (n % c)) % c;
-  const cols = n <= 3 ? 3 : empty(4) <= empty(3) ? 4 : 3;
-  return (
-    <div className="kpi-layout" style={{ "--cols": cols } as React.CSSProperties}>
-      {roas}
-      {grid}
-    </div>
-  );
-}
 
 /** ROAS pelas vendas do CRM: faturamento atribuído à(s) plataforma(s) ÷ investimento. */
 interface CrmRoas {
@@ -574,6 +515,10 @@ export default function ReportView({ data, analysis, template }: {
 
       <AnalysisBlock analysis={analysis} />
       {template && <TemplateCards data={data} cards={template.cards} />}
+      {show("paidSummary") && <ExpandablePaid data={data} />}
+      {show("metaSummary") && <ExpandableMeta data={data} />}
+      {show("googleSummary") && <ExpandableGoogle data={data} />}
+      {show("crmSummary") && <ExpandableCrm data={data} />}
       {show("leadsIntake") && <LeadsIntake crm={data.crm} />}
       {show("campaigns") && <Campaigns data={data} />}
       {show("keywords") && <Keywords data={data} />}

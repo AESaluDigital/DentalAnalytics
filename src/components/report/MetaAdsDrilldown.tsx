@@ -4,7 +4,7 @@
 import { Fragment, useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
 import { dec } from "@/lib/format";
-import { adsCols, type MetricCol } from "@/lib/metric-cols";
+import { adsCols, compactCols, type MetricCol } from "@/lib/metric-cols";
 import { METRIC_HELP } from "@/lib/metric-help";
 import type { AdsCampaignRow, AdsMetrics, MetaAdRow, MetaBreakdown } from "@/lib/types";
 import InfoTip from "../InfoTip";
@@ -15,6 +15,8 @@ interface Props {
   currency: string;
   totalSpend: number;
   hasValue: boolean;
+  /** Só investimento, conversões e CPL (resumo por canal). */
+  compact?: boolean;
 }
 
 function groupBy<T>(rows: T[], key: (r: T) => string): Map<string, T[]> {
@@ -103,8 +105,8 @@ function Preview({ ad, onClose }: { ad: MetaAdRow; onClose: () => void }) {
   );
 }
 
-export default function MetaAdsDrilldown({ campaigns, breakdown, currency, totalSpend, hasValue }: Props) {
-  const cols = useMemo(() => adsCols(currency, totalSpend, hasValue), [currency, totalSpend, hasValue]);
+export default function MetaAdsDrilldown({ campaigns, breakdown, currency, totalSpend, hasValue, compact }: Props) {
+  const cols = useMemo(() => (compact ? compactCols(currency) : adsCols(currency, totalSpend, hasValue)), [compact, currency, totalSpend, hasValue]);
   const [openCampaigns, setOpenCampaigns] = useState<Set<string>>(new Set());
   const [openSets, setOpenSets] = useState<Set<string>>(new Set());
   const [preview, setPreview] = useState<MetaAdRow | null>(null);
