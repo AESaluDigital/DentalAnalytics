@@ -1303,3 +1303,19 @@ tr.is-selected td { background: color-mix(in srgb, var(--brand-teal) 8%, transpa
 .top-metrics dt { font-size: 10.5px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; font-weight: 600; }
 .top-metrics dd { margin: 0; font-size: 13px; font-weight: 700; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 @media (max-width: 520px) { .top-metrics { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+
+/* Plataformas de anúncio (quando adicionar Meta/Google) */
+.adv-reminder { font-weight: 600; }
+.adv-reminder a { margin-left: 4px; }
+.adv-wait { font-weight: 500; }
+.adv-status { font-weight: 600; white-space: nowrap; }
+.adv-ok { color: var(--good); border-color: var(--good); }
+.adv-fail { color: var(--bad); border-color: var(--bad); }
+.adv-na { color: var(--muted, #888); }
+.badge.adv-ok, .badge.adv-fail { background: transparent; }
+.adv-type { display: inline-block; padding: 1px 8px; border-radius: 999px; font-size: 12px; border: 1px solid var(--border); white-space: nowrap; }
+.adv-need { border-color: color-mix(in srgb, var(--series-2) 55%, transparent); background: color-mix(in srgb, var(--series-2) 12%, transparent); }
+.adv-desire { border-color: color-mix(in srgb, var(--series-1) 55%, transparent); background: color-mix(in srgb, var(--series-1) 12%, transparent); }
+.adv-both { border-color: color-mix(in srgb, var(--series-3) 55%, transparent); background: color-mix(in srgb, var(--series-3) 12%, transparent); }
+tr.adv-favoring td.name { font-weight: 700; }
+#plataformas { scroll-margin-top: 80px; }

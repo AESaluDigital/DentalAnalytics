@@ -9,6 +9,8 @@ import DashboardToolbar from "@/components/DashboardToolbar";
 import ReportView from "@/components/report/ReportView";
 import BudgetSection from "@/components/BudgetSection";
 import DataFreshness from "@/components/DataFreshness";
+import PlatformAdviceSection, { PlatformReminder } from "@/components/PlatformAdvice";
+import { platformAdvice } from "@/lib/platform-advice";
 import { getBudgetData } from "@/lib/budget";
 import type { ClientRow, PlatformResult, ReportData } from "@/lib/types";
 
@@ -83,6 +85,7 @@ async function LiveData({ client, start, end, force, canExport, canManage, canEd
     return <SectionError title="Dados do período" err={err} />;
   }
   const { data, fetchedAt, refreshing } = live;
+  const advice = platformAdvice(data);
   return (
     <>
       <div className="row between no-print">
@@ -100,7 +103,9 @@ async function LiveData({ client, start, end, force, canExport, canManage, canEd
         </div>
       </div>
       <Sources data={data} clientId={client.id} canManage={canManage} />
+      <PlatformReminder result={advice} />
       <ReportView data={data} analysis={null} />
+      <PlatformAdviceSection result={advice} />
     </>
   );
 }
