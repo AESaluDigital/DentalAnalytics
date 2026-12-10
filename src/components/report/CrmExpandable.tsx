@@ -7,6 +7,7 @@ import { ratio } from "@/lib/metrics";
 import type { DateRange, SellbotData, SellbotEntry, SellbotPipelineData } from "@/lib/types";
 import { DailyLineChart } from "./Charts";
 import { KpiGrid, type KpiItem as Kpi } from "./Kpi";
+import ServiceSection from "./ServiceSection";
 
 const OPEN_COLOR = "#00A86B";
 const WON_COLOR = "var(--series-3)";
@@ -222,6 +223,8 @@ export default function CrmExpandable({ data, range, currency, adSpend, keywords
         <h3 className="chart-title">Entrada de leads por dia</h3>
         <DailyLineChart data={daily} format="int" series={[{ key: "leads", label: "Leads", color: OPEN_COLOR }]} />
       </div>
+
+      <ServiceSection data={data} picked={picked} currency={currency} adSpend={adSpend} />
 
       <div className="stack" style={{ gap: 10 }}>
         <h3 className="chart-title" style={{ margin: 0 }}>Palavras-chave que geraram leads</h3>

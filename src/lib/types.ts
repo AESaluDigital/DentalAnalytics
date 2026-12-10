@@ -197,6 +197,10 @@ export interface SellbotEntry {
   metaCampaignId: string | null;
   utm: SellbotUtm;
   lostReason: string | null;
+  /** Responsável pelo negócio (ausente em relatórios antigos). */
+  owner?: string | null;
+  /** Etapa atual (abertos) ou etapa em que estava ao fechar (ganhos/perdidos). */
+  stageId?: string | null;
 }
 
 export interface SellbotStage {
@@ -235,6 +239,46 @@ export interface SellbotData {
   v?: 2;
   pipelines: SellbotPipelineData[];
   notes: string[];
+  /** Atendimento (conversas do WhatsApp e reuniões) pelos Relatórios da Sellbot. Ausente em relatórios antigos; null se a API não respondeu. */
+  service?: SellbotService | null;
+}
+
+/** Tempo em segundos: mediana (p50) e média, como os Relatórios da Sellbot informam. */
+export interface SellbotTime {
+  medianSec: number | null;
+  avgSec: number | null;
+}
+
+export interface SellbotAgent {
+  /** Nome do atendente na Sellbot ("Não atribuídas" = conversas sem atendente). */
+  name: string;
+  /** Conversas atribuídas a ele no período. */
+  conversations: number;
+  resolved: number;
+  /** Mediana do tempo de resposta e do encerramento das conversas. */
+  replySec: number | null;
+  resolutionSec: number | null;
+  /** Reuniões realizadas (atividades de reunião com data no período); null quando não se aplica. */
+  meetings: number | null;
+}
+
+/** Conversas do WhatsApp e reuniões no período (toda a conta: não separa por funil). */
+export interface SellbotService {
+  /** Conversas criadas no período. */
+  conversations: number;
+  resolved: number;
+  messagesIn: number;
+  messagesOut: number;
+  firstResponse: SellbotTime & { count: number; withinSla: number | null; slaSec: number | null; over1h: number | null };
+  reply: SellbotTime;
+  resolution: SellbotTime;
+  /** Conversas do período sem atendente atribuído. */
+  unassigned: number | null;
+  /** Fila agora (independe do período). */
+  backlog: { open: number; waiting: number; unassigned: number; stale24h: number } | null;
+  /** Reuniões com data no período (total da conta). */
+  meetings: { total: number; realized: number; cancelled: number } | null;
+  agents: SellbotAgent[];
 }
 
 /* ---------- Sellbot: análise do processo comercial (modelo estratégico) ---------- */

@@ -52,6 +52,21 @@ export const METRIC_HELP = {
   daysOfFunds: "Saldo disponível na conta ÷ gasto médio diário dos últimos 7 dias. Indica em quantos dias o saldo acaba se o ritmo continuar; a data é uma estimativa.",
   conversionTypes: "De onde vieram as conversões. Na Meta, cada conjunto conta o próprio resultado: conversas iniciadas no WhatsApp/Messenger, leads do formulário instantâneo ou eventos do pixel no site (lead, contato, agendamento…). No Google, cada ação de conversão configurada na conta (ex.: clique no WhatsApp, formulário, ligação).",
   sessionShare: "Fatia das visitas do site que veio deste canal.",
+  // Atendimento (Sellbot)
+  conversations: "Conversas do WhatsApp iniciadas no período na Sellbot (toda a conta, não separa por funil), comparadas com os leads que entraram no CRM.",
+  firstResponse: "Tempo entre a primeira mensagem do cliente e a primeira resposta (equipe, IA ou automação), nas conversas do período. Mostra a mediana: metade das conversas foi respondida em menos que isso. A média aparece embaixo; ela sobe muito com poucas conversas esquecidas.",
+  replyTime: "Tempo entre cada mensagem do cliente e a resposta, ao longo das conversas do período (mediana). A média aparece embaixo.",
+  resolutionTime: "Tempo entre o início da conversa e o encerramento (mediana), nas conversas encerradas no período.",
+  noService: "Conversas do período que ficaram sem atendente atribuído. Embaixo: quantas esperam resposta agora e quantas estão paradas há mais de 24 h (fila atual, independe do período).",
+  costPerConversation: "Investimento em anúncios (Meta + Google) ÷ conversas iniciadas no período.",
+  costPerSchedule: "Investimento em anúncios ÷ leads do período que chegaram à etapa de agendamento (ou passaram dela, incluindo os ganhos).",
+  costPerMeeting: "Investimento em anúncios ÷ reuniões realizadas no período (atividades de reunião na agenda da Sellbot, não canceladas e com horário já passado).",
+  meetings: "Reuniões com data no período na agenda da Sellbot: realizadas (não canceladas e com horário já passado). Embaixo, as canceladas.",
+  scheduled: "Leads do período que chegaram à etapa de agendamento do funil (nome com \"agend\" ou \"reuni\") ou passaram dela, incluindo os ganhos.",
+  ownerWinRate: "Ganhos ÷ leads do usuário no período.",
+  ownerLossRate: "Perdidos ÷ leads do usuário no período.",
+  ownerReply: "Mediana do tempo de resposta nas conversas atribuídas ao usuário (Relatórios da Sellbot).",
+  ownerCostPerMeeting: "Investimento em anúncios dividido pelos leads (parte do usuário = leads dele ÷ total de leads) e depois pelas reuniões realizadas por ele. Sem reuniões na agenda, usa os agendamentos do funil.",
 } as const;
 
 export type MetricKey = keyof typeof METRIC_HELP;

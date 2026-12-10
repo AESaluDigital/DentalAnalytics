@@ -8,6 +8,7 @@ import { delta, ratio } from "@/lib/metrics";
 import type { DateRange, SellbotData, SellbotEntry, SellbotPipelineData } from "@/lib/types";
 import InfoTip from "../InfoTip";
 import { DailyLineChart } from "./Charts";
+import ServiceSection from "./ServiceSection";
 import UtmTree from "./UtmTree";
 
 const COLOR = "#00A86B";
@@ -336,6 +337,8 @@ export default function SellbotSection({ data, range, currency, adSpend, adSpend
           )}
         </div>
       </div>
+
+      <ServiceSection data={data} picked={picked} currency={currency} adSpend={adSpend} />
 
       <UtmTree entries={v.entries} currency={currency} />
 

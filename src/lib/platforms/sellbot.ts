@@ -4,6 +4,7 @@ import { decryptSecret, encryptSecret } from "../crypto";
 import { platformFromSource } from "../attribution";
 import type { DateRange, SellbotData, SellbotEntry, SellbotPipelineData } from "../types";
 import { PlatformError, fetchJson, num } from "./http";
+import { fetchSellbotService } from "./sellbot-service";
 
 /**
  * Sellbot (CRM) — API v1. Docs: https://next.sellbot.tech/ajuda/api
@@ -172,6 +173,8 @@ async function pipelineData(
         content: d.utm_content || null,
       },
       lostReason: status === "lost" ? d.deal_lost_reason?.trim() || "Sem motivo informado" : null,
+      owner: d.deal_owner_name?.trim() || null,
+      stageId: d.deal_stage_id || null,
   });
   const entries = cur.map(entryOf).sort((a, b) => a.date.localeCompare(b.date));
 
@@ -258,12 +261,22 @@ export async function fetchSellbotForClient(clientId: number, range: DateRange, 
   if (!conn) return null;
   const pipelines = await sellbotPipelines(conn.token);
   const notes: string[] = [];
-  const data = await Promise.all(
-    pipelines.map((p) =>
-      pipelineData(conn.token, p, conn.globalPipelines === null || conn.globalPipelines.includes(p.id), range, prev, notes),
+  const [data, service] = await Promise.all([
+    Promise.all(
+      pipelines.map((p) =>
+        pipelineData(conn.token, p, conn.globalPipelines === null || conn.globalPipelines.includes(p.id), range, prev, notes),
+      ),
     ),
-  );
-  return { v: 2, pipelines: data, notes };
+    // Atendimento: falha aqui não derruba as vendas (o token pode não ter acesso aos Relatórios).
+    fetchSellbotService(conn.token, range).catch((err) => {
+      notes.push(
+        `Atendimento indisponível: ${err instanceof PlatformError ? err.message : "a Sellbot não respondeu aos Relatórios"}. ` +
+          "Confira se o token da Sellbot tem acesso a Relatórios e Conversas.",
+      );
+      return null;
+    }),
+  ]);
+  return { v: 2, pipelines: data, notes, service };
 }
 
 export async function hasSellbot(clientId: number): Promise<boolean> {

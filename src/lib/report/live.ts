@@ -14,7 +14,7 @@ export async function getLiveData(
   range: DateRange,
   force = false,
 ): Promise<{ data: ReportData; fetchedAt: number; refreshing: boolean }> {
-  const key = ["live", "v1", client.id, client.meta_ad_account_id, client.meta_conversion_action, client.google_ads_customer_id,
+  const key = ["live", "v2", client.id, client.meta_ad_account_id, client.meta_conversion_action, client.google_ads_customer_id,
     client.ga4_property_id, range.start, range.end, await sellbotStamp(client.id).catch(() => "-")].join("|");
   return getSnapshot(key, () => buildReportData(client, range), {
     force,
@@ -26,5 +26,5 @@ export async function getLiveData(
 
 /** Limpa os dados salvos de um cliente (ex.: depois de conectar/alterar a Sellbot). */
 export function clearLiveCache(clientId: number): void {
-  void dropSnapshots(`live|v1|${clientId}|`);
+  void dropSnapshots(`live|v2|${clientId}|`);
 }
