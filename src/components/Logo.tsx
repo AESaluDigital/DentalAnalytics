@@ -1,12 +1,12 @@
 /* eslint-disable @next/next/no-img-element */
 
 const FILES = {
-  horizontal: { onLight: "/brand/superdental-logo.png", onDark: "/brand/superdental-logo-branco.png" },
-  vertical: { onLight: "/brand/superdental-logo-vertical.png", onDark: "/brand/superdental-logo-vertical-branco.png" },
+  horizontal: { onLight: "/brand/saludigital-logo.png", onDark: "/brand/saludigital-logo-branco.png" },
+  vertical: { onLight: "/brand/saludigital-logo-vertical.png", onDark: "/brand/saludigital-logo-vertical-branco.png" },
 } as const;
 
 /**
- * Logo SuperDental. variant "auto" troca a versão conforme o tema claro/escuro.
+ * Logo SaluDigital. variant "auto" troca a versão conforme o tema claro/escuro.
  * layout "horizontal" (símbolo ao lado do nome) para barras e cabeçalhos; "vertical" (símbolo acima) para telas de entrada.
  */
 export default function Logo({
@@ -20,8 +20,8 @@ export default function Logo({
 }) {
   const style = { height, width: "auto" };
   const files = FILES[layout];
-  const onDark = <img src={files.onDark} alt="SuperDental" style={style} />;
-  const onLight = <img src={files.onLight} alt="SuperDental" style={style} />;
+  const onDark = <img src={files.onDark} alt="SaluDigital" style={style} />;
+  const onLight = <img src={files.onLight} alt="SaluDigital" style={style} />;
   if (variant === "onDark") return onDark;
   if (variant === "onLight") return onLight;
   return (
