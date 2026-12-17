@@ -130,11 +130,12 @@ export default function SellbotSection({ data, range, currency, adSpend, adSpend
   const isTracked = useMemo(() => trackedMatcher(campaigns), [campaigns]);
   const t = useMemo(() => entryStats(v.entries.filter(isTracked)), [v.entries, isTracked]);
   const tTicket = ratio(t.wonValue, t.won);
-  const tRoas = adSpend ? ratio(t.wonValue, adSpend) : null;
+  const tRoas = adSpend && t.wonValue > 0 ? ratio(t.wonValue, adSpend) : null;
 
   const ticket = ratio(v.wonValue, v.won);
-  const roas = adSpend ? ratio(v.wonValue, adSpend) : null;
-  const roasPrev = adSpendPrev ? ratio(v.prev.wonValue, adSpendPrev) : null;
+  // ROAS só com faturamento preenchido no CRM (sem vendas, fica em branco em vez de 0x).
+  const roas = adSpend && v.wonValue > 0 ? ratio(v.wonValue, adSpend) : null;
+  const roasPrev = adSpendPrev && v.prev.wonValue > 0 ? ratio(v.prev.wonValue, adSpendPrev) : null;
   const leadToSale = ratio(v.won, v.created);
 
   const daily = useMemo(() => {
@@ -201,7 +202,7 @@ export default function SellbotSection({ data, range, currency, adSpend, adSpend
           value={roas === null ? "—" : `${dec(roas)}x`} change={roas === null ? undefined : delta(roas, roasPrev)}
           tone={roas === null ? undefined : roas >= 1 ? "good" : "bad"}
           tracked={tRoas === null ? "—" : `${dec(tRoas)}x`}
-          note={adSpend ? undefined : "sem investimento em anúncios no período"} />
+          note={!adSpend ? "sem investimento em anúncios no período" : v.wonValue > 0 ? undefined : "sem faturamento no CRM no período"} />
         {adSpend ? (
           <>
             <Kpi label="Custo por lead (CRM)" help="crmCpl" value={money(ratio(adSpend, v.created), currency)} lowerIsBetter

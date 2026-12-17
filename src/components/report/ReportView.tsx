@@ -53,8 +53,9 @@ function crmRoasOf(data: ReportData, platforms: AdPlatform | AdPlatform[]): CrmR
   const revenuePrev = crm.prev ? list.reduce((a, pl) => a + crm.prev![pl], 0) : null;
   return {
     revenue,
-    value: spend > 0 ? revenue / spend : null,
-    prev: revenuePrev !== null && spendPrev > 0 ? revenuePrev / spendPrev : null,
+    // Só calcula com faturamento preenchido no CRM (sem vendas, o ROAS fica em branco, não 0x).
+    value: spend > 0 && revenue > 0 ? revenue / spend : null,
+    prev: revenuePrev && spendPrev > 0 ? revenuePrev / spendPrev : null,
   };
 }
 
@@ -77,7 +78,7 @@ function RoasCard({ value, prev, currency, crm }: { value: number | null; prev: 
           <span className="kpi-value">—</span>
           <span className="roas-text">
             {crm
-              ? "Sem investimento no período."
+              ? crm.revenue > 0 ? "Sem investimento no período." : "Sem faturamento no CRM no período: o ROAS só é calculado com vendas preenchidas no CRM."
               : "As conversões não têm valor em dinheiro configurado. Para ver o ROAS, cadastre o valor das conversões (ex.: ticket médio) na plataforma."}
           </span>
         </>
