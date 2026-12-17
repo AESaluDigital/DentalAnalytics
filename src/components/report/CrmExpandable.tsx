@@ -4,6 +4,7 @@ import { useMemo, useState } from "react";
 import { eachDay } from "@/lib/dates";
 import { int, money, pct } from "@/lib/format";
 import { ratio } from "@/lib/metrics";
+import { entryStats, trackedMatcher, type CampaignKey } from "@/lib/crm-tracking";
 import type { DateRange, SellbotData, SellbotEntry, SellbotPipelineData } from "@/lib/types";
 import { DailyLineChart } from "./Charts";
 import { KpiGrid, type KpiItem as Kpi } from "./Kpi";
@@ -28,6 +29,8 @@ interface Props {
   /** Investimento em anúncios (Meta + Google) no período; null sem mídia paga. */
   adSpend: number | null;
   keywords: SpendRef[];
+  /** Campanhas de anúncio do relatório (Meta + Google), para separar os leads rastreados. */
+  campaigns: CampaignKey[];
 }
 
 const norm = (s: string) => s.trim().toLowerCase();
@@ -160,7 +163,7 @@ function StageTable({ pipeline, currency }: { pipeline: SellbotPipelineData; cur
 }
 
 /** Corpo da seção CRM do resumo por canal: indicadores, entrada de leads por dia, palavras-chave e etapas do funil. */
-export default function CrmExpandable({ data, range, currency, adSpend, keywords }: Props) {
+export default function CrmExpandable({ data, range, currency, adSpend, keywords, campaigns }: Props) {
   const global = useMemo(() => data.pipelines.filter((p) => p.inGlobal), [data.pipelines]);
   const [sel, setSel] = useState<string>("global");
   const pipeline = data.pipelines.find((p) => p.id === sel) ?? null;
@@ -183,18 +186,21 @@ export default function CrmExpandable({ data, range, currency, adSpend, keywords
     [v.entries, keywords],
   );
 
+  const isTracked = useMemo(() => trackedMatcher(campaigns), [campaigns]);
+  const t = useMemo(() => entryStats(v.entries.filter(isTracked)), [v.entries, isTracked]);
+
   const ticket = ratio(v.value, v.won);
   const cpl = adSpend === null ? null : ratio(adSpend, v.leads);
   const items: Kpi[] = [
     ...(adSpend !== null
       ? [{ label: "Valor investido", help: "spendTotal" as const, value: money(adSpend, currency) }]
       : []),
-    { label: "Leads", help: "crmLeads", value: int(v.leads) },
+    { label: "Leads", help: "crmLeads", value: int(v.leads), tracked: `${int(t.leads)} (${pct(ratio(t.leads, v.leads), 0)})` },
     ...(adSpend !== null
-      ? [{ label: "CPL", help: "crmCpl" as const, value: money(cpl, currency) }]
+      ? [{ label: "CPL", help: "crmCpl" as const, value: money(cpl, currency), tracked: money(ratio(adSpend, t.leads), currency) }]
       : []),
-    { label: "Faturamento", help: "salesRevenue", value: money(v.value, currency) },
-    { label: "Ticket médio", help: "ticket", value: money(ticket, currency) },
+    { label: "Faturamento", help: "salesRevenue", value: money(v.value, currency), tracked: money(t.wonValue, currency) },
+    { label: "Ticket médio", help: "ticket", value: money(ticket, currency), tracked: money(ratio(t.wonValue, t.won), currency) },
   ];
 
   const funnels = pipeline ? [pipeline] : global;

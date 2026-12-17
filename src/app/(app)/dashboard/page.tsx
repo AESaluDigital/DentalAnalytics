@@ -104,7 +104,7 @@ async function LiveData({ client, start, end, force, canExport, canManage, canEd
       </div>
       <Sources data={data} clientId={client.id} canManage={canManage} />
       <PlatformReminder result={advice} />
-      <ReportView data={data} analysis={null} />
+      <ReportView data={data} analysis={null} collapsible />
       <PlatformAdviceSection result={advice} />
     </>
   );

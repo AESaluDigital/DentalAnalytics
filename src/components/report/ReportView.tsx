@@ -6,7 +6,9 @@ import { crmRevenueByPlatform, type AdPlatform } from "@/lib/attribution";
 import { METRIC_HELP } from "@/lib/metric-help";
 import { OPT_IN_SECTIONS, metricValue, type ReportLayout, type SectionKey } from "@/lib/report-template";
 import type { AdsPlatformData, ConversionTypeRow, Ga4Data, PlatformResult, ReportAnalysis, ReportData } from "@/lib/types";
+import { adCampaignKeys, entryStats, trackedMatcher } from "@/lib/crm-tracking";
 import { CategoryBarChart, DailyBarChart, DailyLineChart } from "./Charts";
+import Collapsible, { type HeadMetric } from "./Collapsible";
 import { ExpandableCrm, ExpandableGoogle, ExpandableMeta, ExpandablePaid } from "./ExpandableSections";
 import { Delta, HelpTh, KpiGrid, type Kpi } from "./Kpi";
 import GoogleAdsDrilldown from "./GoogleAdsDrilldown";
@@ -20,6 +22,14 @@ import Logo from "../Logo";
 const COLORS = { meta: "var(--series-1)", googleAds: "var(--series-2)", ga4: "var(--series-3)" };
 
 /* ---------- peças ---------- */
+
+/** Métricas básicas (cabeçalho da seção recolhida), na ordem pedida; as ausentes ficam de fora. */
+function pick(items: Kpi[], labels: string[]): HeadMetric[] {
+  return labels.flatMap((l) => {
+    const k = items.find((x) => x.label === l);
+    return k ? [{ label: k.label, value: k.value }] : [];
+  });
+}
 
 /** ROAS pelas vendas do CRM: faturamento atribuído à(s) plataforma(s) ÷ investimento. */
 interface CrmRoas {
@@ -150,6 +160,7 @@ function AdsSection({
   analysis,
   showReach,
   crm,
+  fold,
 }: {
   title: string;
   p: AdsPlatformData;
@@ -159,6 +170,7 @@ function AdsSection({
   showReach: boolean;
   /** ROAS pelas vendas do CRM atribuídas a esta plataforma (quando há CRM conectado). */
   crm?: CrmRoas;
+  fold?: boolean;
 }) {
   const k = adsKpis(p.totals);
   const kp = adsKpis(p.previousTotals);
@@ -192,12 +204,9 @@ function AdsSection({
       : []),
   ];
 
-  return (
-    <section className="card report-section">
-      <div className="row between">
-        <h2 className="section-title"><span className="swatch" style={{ background: color }} aria-hidden /> {title}</h2>
-        <span className="muted small">Conversão: {p.conversionLabel}</span>
-      </div>
+  const roas = crm ? crm.value : roasValue(p.totals);
+  const body = (
+    <>
       <ChannelText analysis={analysis} canal={canal} />
       <KpiGrid items={items} roas={<RoasCard value={roasValue(p.totals)} prev={roasValue(p.previousTotals)} currency={cur} crm={crm} />} />
       {p.conversionTypes && (
@@ -228,11 +237,32 @@ function AdsSection({
         <MetaAdsDrilldown campaigns={p.campaigns} breakdown={p.metaBreakdown} currency={cur}
           totalSpend={p.totals.spend} hasValue={hasValue} />
       )}
+    </>
+  );
+
+  if (fold) {
+    const metrics: HeadMetric[] = [
+      ...pick(items, ["Investimento", "Conversões", "Custo por conversão", canal === "meta" ? "Cliques no link" : "Cliques", "CTR"]),
+      ...(crm || hasValue ? [{ label: crm ? "ROAS (CRM)" : "ROAS", value: roasText(roas) }] : []),
+    ];
+    return (
+      <Collapsible defaultOpen title={title} color={color} note={`Conversão: ${p.conversionLabel}`} metrics={metrics}>
+        {body}
+      </Collapsible>
+    );
+  }
+  return (
+    <section className="card report-section">
+      <div className="row between">
+        <h2 className="section-title"><span className="swatch" style={{ background: color }} aria-hidden /> {title}</h2>
+        <span className="muted small">Conversão: {p.conversionLabel}</span>
+      </div>
+      {body}
     </section>
   );
 }
 
-function Ga4Section({ g, analysis }: { g: Ga4Data; analysis: ReportAnalysis | null }) {
+function Ga4Section({ g, analysis, fold }: { g: Ga4Data; analysis: ReportAnalysis | null; fold?: boolean }) {
   const t = g.totals;
   const pt = g.previousTotals;
   const er = ratio(t.engagedSessions, t.sessions);
@@ -254,9 +284,8 @@ function Ga4Section({ g, analysis }: { g: Ga4Data; analysis: ReportAnalysis | nu
     ...(hasRevenue ? [{ label: "Receita", help: "revenue" as const, value: money(t.totalRevenue), change: delta(t.totalRevenue, pt.totalRevenue) }] : []),
   ];
 
-  return (
-    <section className="card report-section">
-      <h2 className="section-title"><span className="swatch" style={{ background: COLORS.ga4 }} aria-hidden /> Google Analytics 4 — site</h2>
+  const body = (
+    <>
       <ChannelText analysis={analysis} canal="ga4" />
       <KpiGrid items={items} />
 
@@ -304,11 +333,27 @@ function Ga4Section({ g, analysis }: { g: Ga4Data; analysis: ReportAnalysis | nu
           </tbody>
         </table>
       </div>
+    </>
+  );
+
+  const title = "Google Analytics 4 — site";
+  if (fold) {
+    return (
+      <Collapsible defaultOpen title={title} color={COLORS.ga4}
+        metrics={pick(items, ["Sessões", "Usuários", "Novos usuários", "Taxa de engajamento", "Eventos-chave"])}>
+        {body}
+      </Collapsible>
+    );
+  }
+  return (
+    <section className="card report-section">
+      <h2 className="section-title"><span className="swatch" style={{ background: COLORS.ga4 }} aria-hidden /> {title}</h2>
+      {body}
     </section>
   );
 }
 
-function Overview({ data }: { data: ReportData }) {
+function Overview({ data, fold }: { data: ReportData; fold?: boolean }) {
   const paid = [
     data.meta.status === "ok" ? { key: "meta", label: "Meta Ads", p: data.meta.data, color: COLORS.meta } : null,
     data.googleAds.status === "ok" ? { key: "googleAds", label: "Google Ads", p: data.googleAds.data, color: COLORS.googleAds } : null,
@@ -346,9 +391,8 @@ function Overview({ data }: { data: ReportData }) {
       : []),
   ];
 
-  return (
-    <section className="card report-section">
-      <h2>Visão geral — mídia paga</h2>
+  const body = (
+    <>
       <KpiGrid items={items}
         roas={showRoas ? <RoasCard value={roasValue(total)} prev={roasValue(totalPrev)} currency={currency} crm={crmTotal} /> : undefined} />
 
@@ -399,6 +443,22 @@ function Overview({ data }: { data: ReportData }) {
           </p>
         </div>
       </div>
+    </>
+  );
+
+  const title = "Visão geral — mídia paga";
+  if (fold) {
+    const roas = crmTotal ? crmTotal.value : roasValue(total);
+    const metrics: HeadMetric[] = [
+      ...pick(items, ["Investimento total", "Cliques", "Conversões", "Custo por conversão", "Sessões no site"]),
+      ...(showRoas ? [{ label: crmTotal ? "ROAS (CRM)" : "ROAS", value: roasText(roas) }] : []),
+    ];
+    return <Collapsible defaultOpen title={title} metrics={metrics}>{body}</Collapsible>;
+  }
+  return (
+    <section className="card report-section">
+      <h2>{title}</h2>
+      {body}
     </section>
   );
 }
@@ -429,7 +489,7 @@ function AnalysisBlock({ analysis }: { analysis: ReportAnalysis | null }) {
 }
 
 /** Vendas do CRM com o investimento em anúncios do mesmo relatório (ROAS real). */
-function Sales({ data }: { data: ReportData }) {
+function Sales({ data, fold }: { data: ReportData; fold?: boolean }) {
   if (data.sellbot?.status !== "ok") return null;
   if (data.sellbot.data.v !== 2) {
     return (
@@ -452,10 +512,25 @@ function Sales({ data }: { data: ReportData }) {
     ...(data.meta.status === "ok" ? data.meta.data.campaigns.map((c) => ({ id: c.id, name: c.name, platform: "Meta Ads" as const, spend: c.spend })) : []),
     ...(data.googleAds.status === "ok" ? data.googleAds.data.campaigns.map((c) => ({ id: c.id, name: c.name, platform: "Google Ads" as const, spend: c.spend })) : []),
   ];
-  return (
+  const section = (
     <SellbotSection data={data.sellbot.data} range={data.range} currency={currency} adSpend={spend} adSpendPrev={spendPrev}
-      adConversions={conversions} campaigns={campaigns} />
+      adConversions={conversions} campaigns={campaigns} bare={fold} />
   );
+  if (!fold) return section;
+
+  // Recolhida: visão Global (funis que entram na soma), total e rastreados de campanha paga.
+  const entries = data.sellbot.data.pipelines.filter((p) => p.inGlobal).flatMap((p) => p.entries);
+  const all = entryStats(entries);
+  const tracked = entryStats(entries.filter(trackedMatcher(adCampaignKeys(data))));
+  const metrics: HeadMetric[] = [
+    { label: "Leads (total)", value: int(all.leads) },
+    { label: "Leads rastreados (campanha)", value: int(tracked.leads) },
+    { label: "Vendas", value: int(all.won) },
+    { label: "Faturamento (total)", value: money(all.wonValue, currency) },
+    { label: "Faturamento rastreado", value: money(tracked.wonValue, currency) },
+    ...(spend ? [{ label: "ROAS real", value: `${dec(ratio(all.wonValue, spend))}x` }] : []),
+  ];
+  return <Collapsible defaultOpen title="Vendas — Sellbot (CRM)" color="#00A86B" metrics={metrics}>{section}</Collapsible>;
 }
 
 /** Cards do modelo de relatório: cada um com as métricas escolhidas (as sem dados no período ficam de fora). */
@@ -478,9 +553,11 @@ function TemplateCards({ data, cards }: { data: ReportData; cards: ReportLayout[
 
 /* ---------- relatório ---------- */
 
-export default function ReportView({ data, analysis, template }: {
+export default function ReportView({ data, analysis, template, collapsible }: {
   data: ReportData;
   analysis: ReportAnalysis | null;
+  /** Seções principais recolhíveis (começam abertas; recolhidas, mostram as métricas básicas). Usado no dashboard. */
+  collapsible?: boolean;
   /** Modelo usado na geração (null/ausente = relatório completo). */
   template?: ReportLayout | null;
 }) {
@@ -525,23 +602,23 @@ export default function ReportView({ data, analysis, template }: {
       {show("funnel") && <Funnel crm={data.crm} />}
       {show("qualification") && <Qualification crm={data.crm} />}
       {show("team") && <Team data={data} />}
-      {show("overview") && <Overview data={data} />}
-      {show("sales") && <Sales data={data} />}
+      {show("overview") && <Overview data={data} fold={collapsible} />}
+      {show("sales") && <Sales data={data} fold={collapsible} />}
       {show("sales") && data.sellbot && <Unavailable result={data.sellbot} name="Vendas — Sellbot" />}
 
       {show("meta") && data.meta.status === "ok" && (
         <AdsSection title="Meta Ads" p={data.meta.data} color={COLORS.meta} canal="meta" analysis={analysis} showReach
-          crm={crmRoasOf(data, "meta")} />
+          crm={crmRoasOf(data, "meta")} fold={collapsible} />
       )}
       {show("meta") && <Unavailable result={data.meta} name="Meta Ads" />}
 
       {show("google") && data.googleAds.status === "ok" && (
         <AdsSection title="Google Ads" p={data.googleAds.data} color={COLORS.googleAds} canal="google_ads" analysis={analysis} showReach={false}
-          crm={crmRoasOf(data, "google")} />
+          crm={crmRoasOf(data, "google")} fold={collapsible} />
       )}
       {show("google") && <Unavailable result={data.googleAds} name="Google Ads" />}
 
-      {show("ga4") && data.ga4.status === "ok" && <Ga4Section g={data.ga4.data} analysis={analysis} />}
+      {show("ga4") && data.ga4.status === "ok" && <Ga4Section g={data.ga4.data} analysis={analysis} fold={collapsible} />}
       {show("ga4") && <Unavailable result={data.ga4} name="Google Analytics 4" />}
 
       {analysis && (

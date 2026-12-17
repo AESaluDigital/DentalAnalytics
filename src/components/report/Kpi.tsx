@@ -14,7 +14,11 @@ export interface Kpi {
 }
 
 /** Indicador sem comparação: sem `change`, o cartão não mostra a linha "vs. anterior" (ex.: resumo por canal). */
-export type KpiItem = Omit<Kpi, "change"> & { change?: number | null };
+export type KpiItem = Omit<Kpi, "change"> & {
+  change?: number | null;
+  /** O mesmo indicador só com os leads rastreados de campanha paga (o valor principal é o total). */
+  tracked?: string;
+};
 
 /** Cabeçalho de tabela com o "i" de explicação. */
 export function HelpTh({ label, help }: { label: string; help: MetricKey }) {
@@ -47,7 +51,10 @@ export function KpiGrid({ items, roas }: { items: KpiItem[]; roas?: React.ReactN
       {items.map((k, i) => (
         <div key={k.label} className="kpi" style={{ "--i": i + (roas ? 1 : 0) } as React.CSSProperties}>
           <span className="kpi-label">{k.label}<InfoTip label={k.label} text={METRIC_HELP[k.help]} /></span>
-          <span className="kpi-value">{k.value}</span>
+          <span className="kpi-value">{k.value}{k.tracked !== undefined && <small className="kpi-total-tag"> total</small>}</span>
+          {k.tracked !== undefined && (
+            <span className="kpi-tracked"><span className="muted">Rastreados (campanha):</span> <strong>{k.tracked}</strong></span>
+          )}
           {k.change !== undefined && <Delta change={k.change} lowerIsBetter={k.lowerIsBetter} />}
         </div>
       ))}

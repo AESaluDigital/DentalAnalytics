@@ -1,5 +1,6 @@
 import { dec, int, money, pct } from "@/lib/format";
 import { EMPTY_ADS, adsKpis, ratio, sumAds } from "@/lib/metrics";
+import { adCampaignKeys, entryStats, trackedMatcher } from "@/lib/crm-tracking";
 import type { MetricKey } from "@/lib/metric-help";
 import type { AdsMetrics, AdsPlatformData, AdsTotals, PlatformResult, ReportData } from "@/lib/types";
 import Collapsible, { type HeadMetric } from "./Collapsible";
@@ -152,17 +153,21 @@ export function ExpandableCrm({ data }: { data: ReportData }) {
   const entries = r.data.pipelines.filter((p) => p.inGlobal).flatMap((p) => p.entries);
   const won = entries.filter((e) => e.status === "won");
   const revenue = won.reduce((a, e) => a + e.value, 0);
+  const campaigns = adCampaignKeys(data);
+  const tracked = entryStats(entries.filter(trackedMatcher(campaigns)));
   const metrics: HeadMetric[] = [
     ...(adSpend !== null ? [{ label: "Valor investido", value: money(adSpend, currency) }] : []),
-    { label: "Leads", value: int(entries.length) },
+    { label: "Leads (total)", value: int(entries.length) },
+    { label: "Leads rastreados (campanha)", value: int(tracked.leads) },
     ...(adSpend !== null ? [{ label: "CPL", value: money(ratio(adSpend, entries.length), currency) }] : []),
-    { label: "Faturamento", value: money(revenue, currency) },
+    { label: "Faturamento (total)", value: money(revenue, currency) },
+    { label: "Faturamento rastreado", value: money(tracked.wonValue, currency) },
     { label: "Ticket médio", value: money(ratio(revenue, won.length), currency) },
   ];
 
   return (
     <Collapsible title="CRM — Sellbot" color={COLORS.crm} metrics={metrics}>
-      <CrmExpandable data={r.data} range={data.range} currency={currency} adSpend={adSpend} keywords={keywords} />
+      <CrmExpandable data={r.data} range={data.range} currency={currency} adSpend={adSpend} keywords={keywords} campaigns={campaigns} />
     </Collapsible>
   );
 }

@@ -19,20 +19,22 @@ export interface HeadMetric {
 }
 
 /**
- * Seção do relatório que começa recolhida. O conteúdo (gráficos e tabelas) só é montado ao abrir;
- * ao imprimir/exportar PDF, abre sozinha para o conteúdo sair no arquivo.
+ * Seção do relatório que começa recolhida (ou aberta, com defaultOpen). O conteúdo (gráficos e tabelas)
+ * só é montado aberto; ao imprimir/exportar PDF, abre sozinha para o conteúdo sair no arquivo.
  */
-export default function Collapsible({ title, metrics, note, color, children }: {
+export default function Collapsible({ title, metrics, note, color, defaultOpen, children }: {
   title: string;
   /** Métricas básicas, visíveis com a seção recolhida (aberta, os indicadores completos ficam no corpo). */
   metrics?: HeadMetric[];
   /** Aviso curto ao lado do título (ex.: dados indisponíveis). */
   note?: string;
   color?: string;
+  /** Começa aberta, podendo ser recolhida (ex.: seções do dashboard). */
+  defaultOpen?: boolean;
   children: React.ReactNode;
 }) {
   const expandAll = useContext(ExpandAll);
-  const [open, setOpen] = useState(expandAll);
+  const [open, setOpen] = useState(expandAll || !!defaultOpen);
   const id = useId();
 
   useEffect(() => {
