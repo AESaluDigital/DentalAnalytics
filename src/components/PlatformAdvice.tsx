@@ -133,7 +133,7 @@ export default function PlatformAdviceSection({ result }: { result: AdviceResult
         </p>
         <p className="muted small" style={{ margin: 0 }}>
           ⓘ Taxa de conversão = conversões ÷ cliques; CPL = investimento ÷ conversões ({PLATFORM_LABEL[a.current]}). ROAS ={" "}
-          faturamento das vendas do CRM ÷ investimento{a.revenueSource ? "" : " (sem CRM conectado, não é avaliado)"}; o valor de conversão das plataformas não entra
+          faturamento das vendas do CRM ÷ investimento{a.revenueSource ? "" : " (sem vendas no CRM no período, não é avaliado)"}; o valor de conversão das plataformas não entra
           ; precisa ser de {ADVICE_RULES.roas}x ou mais. Os números seguem o período escolhido.
         </p>
       </div>

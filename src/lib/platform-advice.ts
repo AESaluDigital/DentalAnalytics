@@ -123,13 +123,14 @@ function inUse(r: ReportData["meta"]): boolean {
 
 /**
  * Faturamento do período: só as vendas do CRM (ganhas, dos leads criados no período). O valor de conversão
- * das plataformas não entra; sem CRM conectado, o ROAS não é avaliado.
+ * das plataformas não entra; sem CRM conectado ou sem vendas no CRM no período, o ROAS não é avaliado.
  */
 function revenueOf(data: ReportData): { value: number; source: "crm" } | null {
   const sb = data.sellbot;
   if (sb?.status !== "ok" || sb.data.v !== 2) return null;
   const won = sb.data.pipelines.filter((x) => x.inGlobal).flatMap((x) => x.entries).filter((e) => e.status === "won");
-  return { value: won.reduce((a, e) => a + e.value, 0), source: "crm" };
+  const value = won.reduce((a, e) => a + e.value, 0);
+  return value > 0 ? { value, source: "crm" } : null;
 }
 
 export function platformAdvice(data: ReportData): AdviceResult {
@@ -182,7 +183,7 @@ export function platformAdvice(data: ReportData): AdviceResult {
       value: roas,
       status: roas === null ? "na" : roas >= ADVICE_RULES.roas ? "ok" : "fail",
       gap: roas === null
-        ? "sem CRM conectado: não entra na conta (o valor de conversão da plataforma não é usado)"
+        ? "sem vendas no CRM no período: não entra na conta (o valor de conversão da plataforma não é usado)"
         : roas >= ADVICE_RULES.roas ? "atingido" : `faltam ${new Intl.NumberFormat("pt-BR", { style: "currency", currency: p.currency }).format(p.totals.spend - (rev?.value ?? 0))} em vendas no CRM para empatar`,
     },
     {
