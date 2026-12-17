@@ -104,7 +104,7 @@ export interface PlatformAdvice {
   met: number;
   evaluated: number;
   ready: boolean;
-  revenueSource: "crm" | "platform" | null;
+  revenueSource: "crm" | null;
 }
 
 export type AdviceResult =
@@ -121,15 +121,15 @@ function inUse(r: ReportData["meta"]): boolean {
   return r.status === "ok" && r.data.totals.spend > 0;
 }
 
-/** Faturamento do período: CRM (vendas ganhas dos leads criados no período) ou valor de conversão da plataforma. */
-function revenueOf(data: ReportData, p: AdsPlatformData): { value: number; source: "crm" | "platform" } | null {
+/**
+ * Faturamento do período: só as vendas do CRM (ganhas, dos leads criados no período). O valor de conversão
+ * das plataformas não entra; sem CRM conectado, o ROAS não é avaliado.
+ */
+function revenueOf(data: ReportData): { value: number; source: "crm" } | null {
   const sb = data.sellbot;
-  if (sb?.status === "ok" && sb.data.v === 2) {
-    const won = sb.data.pipelines.filter((x) => x.inGlobal).flatMap((x) => x.entries).filter((e) => e.status === "won");
-    if (won.length) return { value: won.reduce((a, e) => a + e.value, 0), source: "crm" };
-  }
-  if (p.totals.conversionValue > 0) return { value: p.totals.conversionValue, source: "platform" };
-  return null;
+  if (sb?.status !== "ok" || sb.data.v !== 2) return null;
+  const won = sb.data.pipelines.filter((x) => x.inGlobal).flatMap((x) => x.entries).filter((e) => e.status === "won");
+  return { value: won.reduce((a, e) => a + e.value, 0), source: "crm" };
 }
 
 export function platformAdvice(data: ReportData): AdviceResult {
@@ -147,7 +147,7 @@ export function platformAdvice(data: ReportData): AdviceResult {
 
   const rate = k.conversionRate;
   const cpl = k.cpa;
-  const rev = revenueOf(data, p);
+  const rev = revenueOf(data);
   const roas = rev ? ratio(rev.value, p.totals.spend) : null;
   const procedures = detectProcedures(p);
   const wanted: ProcType = suggested === "googleAds" ? "need" : "desire";
@@ -177,13 +177,13 @@ export function platformAdvice(data: ReportData): AdviceResult {
     },
     {
       key: "roas",
-      label: "ROAS (faturamento ÷ investimento)",
+      label: "ROAS (vendas do CRM ÷ investimento)",
       target: "positivo (1x ou mais)",
       value: roas,
       status: roas === null ? "na" : roas >= ADVICE_RULES.roas ? "ok" : "fail",
       gap: roas === null
-        ? "sem faturamento disponível (CRM ou valor de conversão): não entra na conta"
-        : roas >= ADVICE_RULES.roas ? "atingido" : `faltam ${new Intl.NumberFormat("pt-BR", { style: "currency", currency: p.currency }).format(p.totals.spend - (rev?.value ?? 0))} de faturamento para empatar`,
+        ? "sem CRM conectado: não entra na conta (o valor de conversão da plataforma não é usado)"
+        : roas >= ADVICE_RULES.roas ? "atingido" : `faltam ${new Intl.NumberFormat("pt-BR", { style: "currency", currency: p.currency }).format(p.totals.spend - (rev?.value ?? 0))} em vendas no CRM para empatar`,
     },
     {
       key: "procedures",
