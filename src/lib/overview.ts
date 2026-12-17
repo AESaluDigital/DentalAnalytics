@@ -123,7 +123,7 @@ export interface Period {
 }
 
 /**
- * Período da visão geral: por datas (start/end, até 366 dias; compara com os mesmos N dias imediatamente anteriores)
+ * Período da visão geral: por datas (start/end, até 366 dias; compara com as mesmas datas do mês anterior)
  * ou por mês (compara com os mesmos dias do mês anterior).
  */
 export function resolvePeriod(sp: { month?: string; start?: string; end?: string }, today = todayIso()): Period {
@@ -133,14 +133,7 @@ export function resolvePeriod(sp: { month?: string; start?: string; end?: string
     return { month: `${start.slice(0, 8)}01`, range, prevRange: previousRange(range), fraction: 1, partialToday: false, custom: true };
   }
   const m = monthRange(sp.month, today);
-  return { ...m, prevRange: m.partialToday ? null : comparisonRange(m.range), custom: false };
-}
-
-/** Mês anterior com a MESMA quantidade de dias (do dia 1 em diante; limitada ao tamanho do mês anterior). */
-export function comparisonRange(range: DateRange): DateRange {
-  const start = addDays(range.start, -1).slice(0, 8) + "01";
-  const len = Number(range.end.slice(8, 10)) - Number(range.start.slice(8, 10)) + 1;
-  return { start, end: addDays(start, Math.min(len, daysIn(start)) - 1) };
+  return { ...m, prevRange: m.partialToday ? null : previousRange(m.range), custom: false };
 }
 
 const CLIENT_COLS = "id, name, meta_ad_account_id, meta_conversion_action, google_ads_customer_id, ga4_property_id, active";
@@ -341,7 +334,7 @@ async function build({ month, range, prevRange, fraction, partialToday, custom }
  * atualiza em segundo plano. "Atualizar" (force) consulta Meta e Google na hora.
  */
 export async function getOverview(period: Period, force = false): Promise<Overview> {
-  const key = `overview|v1|${period.range.start}|${period.range.end}|${period.prevRange?.start ?? "-"}`;
+  const key = `overview|v2|${period.range.start}|${period.range.end}|${period.prevRange?.start ?? "-"}`;
   const snap = await getSnapshot(key, () => build(period), {
     force,
     spec: { kind: "overview", period },

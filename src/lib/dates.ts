@@ -18,14 +18,24 @@ export function daysBetween(range: DateRange): number {
   return Math.round((toUtc(range.end).getTime() - toUtc(range.start).getTime()) / 86_400_000) + 1;
 }
 
-/** Período anterior de mesma duração, imediatamente antes do período informado. */
+/** Mesma data N meses antes; o dia é limitado ao tamanho do mês (ex.: 31/03 → 28/02). */
+function minusMonths(d: string, n: number): string {
+  const [y, m, day] = d.split("-").map(Number);
+  const first = new Date(Date.UTC(y, m - 1 - n, 1));
+  const last = new Date(Date.UTC(first.getUTCFullYear(), first.getUTCMonth() + 1, 0)).getUTCDate();
+  first.setUTCDate(Math.min(day, last));
+  return fmt(first);
+}
+
+/**
+ * Período de comparação: as mesmas datas no mês anterior (ex.: 01/12 a 17/12 → 01/11 a 17/11; 01/03 a 31/03 →
+ * 01/02 a 28/02). Períodos mais longos que um mês voltam quantos meses forem precisos para não se sobrepor.
+ */
 export function previousRange(range: DateRange): DateRange {
-  const len = daysBetween(range);
-  const end = toUtc(range.start);
-  end.setUTCDate(end.getUTCDate() - 1);
-  const start = new Date(end);
-  start.setUTCDate(start.getUTCDate() - (len - 1));
-  return { start: fmt(start), end: fmt(end) };
+  for (let n = 1; ; n++) {
+    const prev = { start: minusMonths(range.start, n), end: minusMonths(range.end, n) };
+    if (prev.end < range.start) return prev;
+  }
 }
 
 /** Lista todas as datas do período (para preencher dias sem dados com zero). */

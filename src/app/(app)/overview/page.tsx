@@ -246,7 +246,7 @@ async function Body({ user, period, force, back }: { user: SessionUser; period: 
         {data.custom ? "Período escolhido" : monthLabel(data.month)} · {formatDateBr(data.range.start)} a {formatDateBr(data.range.end)}
         {data.partialToday ? " (hoje, dia em andamento: sem comparação — amanhã compara os dias completos)" : data.monthFraction < 1 ? " (dias completos, até ontem)" : ""}
         {data.previousRange && (
-          <> · comparado com {data.custom ? "os mesmos dias imediatamente anteriores" : "os mesmos dias do mês anterior"}:{" "}
+          <> · comparado com os mesmos dias do mês anterior:{" "}
             {formatDateBr(data.previousRange.start)} a {formatDateBr(data.previousRange.end)}</>
         )}
         {" "}· Meta Ads + Google Ads

@@ -74,7 +74,7 @@ export default function GenerateReportForm({ clientId, today, templates, clientT
           )}
         </select>
       </label>
-      <p className="muted small">A comparação é feita com o período anterior de mesma duração.</p>
+      <p className="muted small">A comparação é feita com as mesmas datas do mês anterior (ex.: 01/12 a 17/12 × 01/11 a 17/11).</p>
       {state.error && <p className="error" role="alert">{state.error}</p>}
       <div className="row">
         <button className="btn primary" type="submit" disabled={pending}>
