@@ -29,6 +29,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     { href: "/settings/google-ads", label: "Contas Google Ads", icon: "Ⓖ", group: "Configurações", show: can(user, "manage_integrations") },
     { href: "/settings/sellbot", label: "Contas Sellbot", icon: "$", group: "Configurações", show: can(user, "manage_clients") || can(user, "manage_integrations") },
     { href: "/settings/integrations", label: "Integrações", icon: "⇄", group: "Configurações", show: can(user, "manage_integrations") },
+    { href: "/settings/portal", label: "Acessos dos clientes", icon: "⌂", group: "Configurações", show: can(user, "manage_portal") },
     { href: "/settings/users", label: "Usuários e permissões", icon: "☺", group: "Configurações", show: user.master },
     { href: "/settings/api-usage", label: "Uso das APIs", icon: "◔", group: "Configurações", show: user.master },
   ];

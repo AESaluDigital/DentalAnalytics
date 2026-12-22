@@ -10,6 +10,8 @@ interface Props {
   start: string;
   end: string;
   today: string;
+  /** false: sem "Atualizar agora" nem atualização automática (portal do cliente usa os dados em cache). */
+  refreshable?: boolean;
 }
 
 const AUTO_MS = 5 * 60_000;
@@ -26,7 +28,7 @@ function presets(today: string) {
   ];
 }
 
-export default function DashboardToolbar({ clients, clientId, start, end, today }: Props) {
+export default function DashboardToolbar({ clients, clientId, start, end, today, refreshable = true }: Props) {
   const router = useRouter();
   const pathname = usePathname();
   const [pending, startTransition] = useTransition();
@@ -44,10 +46,10 @@ export default function DashboardToolbar({ clients, clientId, start, end, today 
   }, []);
 
   useEffect(() => {
-    if (!auto) return;
+    if (!auto || !refreshable) return;
     const t = setInterval(() => startTransition(() => router.refresh()), AUTO_MS);
     return () => clearInterval(t);
-  }, [auto, router]);
+  }, [auto, refreshable, router]);
 
   const go = (next: { client?: number; start?: string; end?: string; refresh?: boolean }) => {
     const q = new URLSearchParams({
@@ -64,8 +66,8 @@ export default function DashboardToolbar({ clients, clientId, start, end, today 
 
   return (
     <div className="card stack dash-toolbar no-print">
-      <div className="row between">
-        <div className="row">
+      {(refreshable || clients.length > 1) && <div className="row between">
+        {clients.length > 1 ? <div className="row">
           <button type="button" className="btn icon" aria-label="Cliente anterior" disabled={idx <= 0}
             onClick={() => go({ client: clients[idx - 1].id })}>←</button>
           <label className="sr-only" htmlFor="dash-client">Cliente</label>
@@ -75,8 +77,8 @@ export default function DashboardToolbar({ clients, clientId, start, end, today 
           </select>
           <button type="button" className="btn icon" aria-label="Próximo cliente" disabled={idx < 0 || idx >= clients.length - 1}
             onClick={() => go({ client: clients[idx + 1].id })}>→</button>
-        </div>
-        <div className="row">
+        </div> : <span />}
+        {refreshable ? <div className="row">
           {pending && <span className="muted small" aria-live="polite">Atualizando…</span>}
           <button type="button" className="btn" disabled={pending} onClick={() => go({ refresh: true })}>
             Atualizar agora
@@ -88,8 +90,8 @@ export default function DashboardToolbar({ clients, clientId, start, end, today 
             }} />
             Auto (5 min)
           </label>
-        </div>
-      </div>
+        </div> : pending && <span className="muted small" aria-live="polite">Atualizando…</span>}
+      </div>}
 
       <div className="row between">
         <div className="seg" role="group" aria-label="Período">

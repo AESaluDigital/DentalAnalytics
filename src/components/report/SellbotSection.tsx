@@ -37,9 +37,11 @@ interface Props {
   campaigns: AdCampaignRef[];
   /** Sem cartão nem título próprios (dentro de uma seção recolhível, que já os traz). */
   bare?: boolean;
+  /** false: sem comparação com o período anterior (portal do cliente). */
+  compare?: boolean;
 }
 
-function Kpi({ label, help, value, change, lowerIsBetter, note, tone, tracked }: {
+function Kpi({ label, help, value, change, lowerIsBetter, note, tone, tracked, compare = true }: {
   label: string;
   help: MetricKey;
   value: string;
@@ -49,6 +51,8 @@ function Kpi({ label, help, value, change, lowerIsBetter, note, tone, tracked }:
   tone?: "good" | "bad";
   /** O mesmo indicador só com os leads rastreados de campanha paga (o valor principal é o total). */
   tracked?: string;
+  /** false: esconde a variação contra o período anterior. */
+  compare?: boolean;
 }) {
   const good = change === undefined || change === null || change === 0 ? null : (change > 0) !== !!lowerIsBetter;
   return (
@@ -58,7 +62,7 @@ function Kpi({ label, help, value, change, lowerIsBetter, note, tone, tracked }:
       {tracked !== undefined && (
         <span className="kpi-tracked"><span className="muted">Rastreados (campanha):</span> <strong>{tracked}</strong></span>
       )}
-      {change !== undefined && (
+      {compare && change !== undefined && (
         <span className={`kpi-delta ${good === null ? "" : good ? "up-good" : "down-bad"}`}>
           {change === null ? <span className="muted">sem comparação</span> : (
             <><span aria-hidden>{change > 0 ? "▲" : change < 0 ? "▼" : "■"}</span> {signedPct(change)}<span className="muted"> vs. anterior</span></>
@@ -94,7 +98,7 @@ function groupEntries<K>(entries: SellbotEntry[], keyOf: (e: SellbotEntry) => st
 
 const norm = (s: string) => s.trim().toLowerCase();
 
-export default function SellbotSection({ data, range, currency, adSpend, adSpendPrev, adConversions, campaigns, bare }: Props) {
+export default function SellbotSection({ data, range, currency, adSpend, adSpendPrev, adConversions, campaigns, bare, compare = true }: Props) {
   const global = data.pipelines.filter((p) => p.inGlobal);
   const [sel, setSel] = useState<string>("global");
   const pipeline = data.pipelines.find((p) => p.id === sel) ?? null;
@@ -189,37 +193,37 @@ export default function SellbotSection({ data, range, currency, adSpend, adSpend
       </div>
 
       <div className="kpi-grid">
-        <Kpi label="Leads (entrada)" help="crmLeads" value={int(v.created)} change={delta(v.created, v.prev.created)}
+        <Kpi compare={compare} label="Leads (entrada)" help="crmLeads" value={int(v.created)} change={delta(v.created, v.prev.created)}
           tracked={`${int(t.leads)} (${pct(ratio(t.leads, v.created), 0)})`} />
-        <Kpi label="Vendas" help="sales" value={int(v.won)} change={delta(v.won, v.prev.won)} tracked={int(t.won)} />
-        <Kpi label="Faturamento" help="salesRevenue" value={money(v.wonValue, currency)} change={delta(v.wonValue, v.prev.wonValue)}
+        <Kpi compare={compare} label="Vendas" help="sales" value={int(v.won)} change={delta(v.won, v.prev.won)} tracked={int(t.won)} />
+        <Kpi compare={compare} label="Faturamento" help="salesRevenue" value={money(v.wonValue, currency)} change={delta(v.wonValue, v.prev.wonValue)}
           tracked={money(t.wonValue, currency)} />
-        <Kpi label="Ticket médio" help="ticket" value={money(ticket, currency)} change={delta(ticket, ratio(v.prev.wonValue, v.prev.won))}
+        <Kpi compare={compare} label="Ticket médio" help="ticket" value={money(ticket, currency)} change={delta(ticket, ratio(v.prev.wonValue, v.prev.won))}
           tracked={money(tTicket, currency)} />
-        <Kpi label="Lead → venda" help="leadToSale" value={pct(leadToSale, 1)}
+        <Kpi compare={compare} label="Lead → venda" help="leadToSale" value={pct(leadToSale, 1)}
           change={delta(leadToSale, ratio(v.prev.won, v.prev.created))} tracked={pct(ratio(t.won, t.leads), 1)} />
-        <Kpi label={pipeline ? "ROAS real (este funil)" : "ROAS real"} help="realRoas"
+        <Kpi compare={compare} label={pipeline ? "ROAS real (este funil)" : "ROAS real"} help="realRoas"
           value={roas === null ? "—" : `${dec(roas)}x`} change={roas === null ? undefined : delta(roas, roasPrev)}
           tone={roas === null ? undefined : roas >= 1 ? "good" : "bad"}
           tracked={tRoas === null ? "—" : `${dec(tRoas)}x`}
           note={!adSpend ? "sem investimento em anúncios no período" : v.wonValue > 0 ? undefined : "sem faturamento no CRM no período"} />
         {adSpend ? (
           <>
-            <Kpi label="Custo por lead (CRM)" help="crmCpl" value={money(ratio(adSpend, v.created), currency)} lowerIsBetter
+            <Kpi compare={compare} label="Custo por lead (CRM)" help="crmCpl" value={money(ratio(adSpend, v.created), currency)} lowerIsBetter
               change={delta(ratio(adSpend, v.created), adSpendPrev ? ratio(adSpendPrev, v.prev.created) : null)}
               tracked={money(ratio(adSpend, t.leads), currency)} />
-            <Kpi label="Custo por venda" help="costPerSale" value={money(ratio(adSpend, v.won), currency)} lowerIsBetter
+            <Kpi compare={compare} label="Custo por venda" help="costPerSale" value={money(ratio(adSpend, v.won), currency)} lowerIsBetter
               change={delta(ratio(adSpend, v.won), adSpendPrev ? ratio(adSpendPrev, v.prev.won) : null)}
               tracked={money(ratio(adSpend, t.won), currency)} />
           </>
         ) : null}
         {adConversions ? (
-          <Kpi label="Conversões → leads CRM" help="convToLead" value={pct(ratio(v.created, adConversions), 1)}
+          <Kpi compare={compare} label="Conversões → leads CRM" help="convToLead" value={pct(ratio(v.created, adConversions), 1)}
             tracked={pct(ratio(t.leads, adConversions), 1)}
             note={`${int(v.created)} leads no CRM de ${dec(adConversions)} conversões`} />
         ) : null}
-        <Kpi label="Perdidos" help="lost" value={int(v.lost)} change={delta(v.lost, v.prev.lost)} lowerIsBetter tracked={int(t.lost)} />
-        <Kpi label="Ainda em aberto" help="openPipeline" value={int(v.open)} note={money(v.openValue, currency)} tracked={int(t.open)} />
+        <Kpi compare={compare} label="Perdidos" help="lost" value={int(v.lost)} change={delta(v.lost, v.prev.lost)} lowerIsBetter tracked={int(t.lost)} />
+        <Kpi compare={compare} label="Ainda em aberto" help="openPipeline" value={int(v.open)} note={money(v.openValue, currency)} tracked={int(t.open)} />
       </div>
 
       <div className="chart-grid">

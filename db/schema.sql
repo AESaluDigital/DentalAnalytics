@@ -176,3 +176,24 @@ CREATE TABLE IF NOT EXISTS app_flags (
   key         TEXT PRIMARY KEY,
   created_at  TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+
+-- Portal do cliente: contas de acesso dos clientes (separadas dos usuários internos) e o que cada uma pode ver.
+CREATE TABLE IF NOT EXISTS portal_accounts (
+  id            SERIAL PRIMARY KEY,
+  login         TEXT NOT NULL UNIQUE,
+  name          TEXT NOT NULL,
+  company       TEXT,
+  password_hash TEXT NOT NULL,
+  status        TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'active', 'inactive')),
+  approved_by   INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  approved_at   TIMESTAMPTZ,
+  last_login_at TIMESTAMPTZ,
+  created_at    TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS portal_access (
+  account_id INTEGER NOT NULL REFERENCES portal_accounts(id) ON DELETE CASCADE,
+  client_id  INTEGER NOT NULL REFERENCES clients(id) ON DELETE CASCADE,
+  sections   TEXT[] NOT NULL,
+  PRIMARY KEY (account_id, client_id)
+);

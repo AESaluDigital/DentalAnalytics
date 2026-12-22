@@ -8,6 +8,7 @@ export const PERMISSIONS = [
   { key: "export_reports", label: "Gerar e exportar relatórios", desc: "Gerar relatório, exportar PDF e links de compartilhamento." },
   { key: "manage_clients", label: "Cadastrar e editar clientes", desc: "Criar clientes e vincular contas de anúncio." },
   { key: "manage_integrations", label: "Integrações e contas de anúncio", desc: "Conectar Meta/Google e vincular contas dos portfólios/MCC." },
+  { key: "manage_portal", label: "Acessos dos clientes (portal)", desc: "Aprovar cadastros do portal do cliente, liberar dashboards e seções, redefinir senhas e desativar acessos." },
 ] as const;
 
 export type Permission = (typeof PERMISSIONS)[number]["key"];

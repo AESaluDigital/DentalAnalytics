@@ -60,7 +60,9 @@ function crmRoasOf(data: ReportData, platforms: AdPlatform | AdPlatform[]): CrmR
 }
 
 /** ROAS explicado: valor, frase "R$ X por R$ 1", régua com o ponto de equilíbrio (1x) e variação. */
-function RoasCard({ value, prev, currency, crm }: { value: number | null; prev: number | null; currency: string; crm?: CrmRoas }) {
+function RoasCard({ value, prev, currency, crm, compare = true }: {
+  value: number | null; prev: number | null; currency: string; crm?: CrmRoas; compare?: boolean;
+}) {
   if (crm) {
     value = crm.value;
     prev = crm.prev;
@@ -98,7 +100,7 @@ function RoasCard({ value, prev, currency, crm }: { value: number | null; prev: 
           <span className="roas-scale" aria-hidden>
             <span>0x</span><span className="be">1x · equilíbrio</span><span>5x+</span>
           </span>
-          <Delta change={delta(value, prev)} prevText={roasText(prev)} />
+          {compare && <Delta change={delta(value, prev)} prevText={roasText(prev)} />}
         </>
       )}
     </div>
@@ -162,6 +164,7 @@ function AdsSection({
   showReach,
   crm,
   fold,
+  compare,
 }: {
   title: string;
   p: AdsPlatformData;
@@ -172,6 +175,7 @@ function AdsSection({
   /** ROAS pelas vendas do CRM atribuídas a esta plataforma (quando há CRM conectado). */
   crm?: CrmRoas;
   fold?: boolean;
+  compare: boolean;
 }) {
   const k = adsKpis(p.totals);
   const kp = adsKpis(p.previousTotals);
@@ -209,7 +213,8 @@ function AdsSection({
   const body = (
     <>
       <ChannelText analysis={analysis} canal={canal} />
-      <KpiGrid items={items} roas={<RoasCard value={roasValue(p.totals)} prev={roasValue(p.previousTotals)} currency={cur} crm={crm} />} />
+      <KpiGrid items={items} compare={compare}
+        roas={<RoasCard value={roasValue(p.totals)} prev={roasValue(p.previousTotals)} currency={cur} crm={crm} compare={compare} />} />
       {p.conversionTypes && (
         <ConversionTypes rows={p.conversionTypes} total={p.conversionTypes.reduce((t, r) => t + r.conversions, 0)} currency={cur} />
       )}
@@ -263,7 +268,7 @@ function AdsSection({
   );
 }
 
-function Ga4Section({ g, analysis, fold }: { g: Ga4Data; analysis: ReportAnalysis | null; fold?: boolean }) {
+function Ga4Section({ g, analysis, fold, compare }: { g: Ga4Data; analysis: ReportAnalysis | null; fold?: boolean; compare: boolean }) {
   const t = g.totals;
   const pt = g.previousTotals;
   const er = ratio(t.engagedSessions, t.sessions);
@@ -288,7 +293,7 @@ function Ga4Section({ g, analysis, fold }: { g: Ga4Data; analysis: ReportAnalysi
   const body = (
     <>
       <ChannelText analysis={analysis} canal="ga4" />
-      <KpiGrid items={items} />
+      <KpiGrid items={items} compare={compare} />
 
       <div className="chart-grid">
         <div>
@@ -354,7 +359,7 @@ function Ga4Section({ g, analysis, fold }: { g: Ga4Data; analysis: ReportAnalysi
   );
 }
 
-function Overview({ data, fold }: { data: ReportData; fold?: boolean }) {
+function Overview({ data, fold, compare }: { data: ReportData; fold?: boolean; compare: boolean }) {
   const paid = [
     data.meta.status === "ok" ? { key: "meta", label: "Meta Ads", p: data.meta.data, color: COLORS.meta } : null,
     data.googleAds.status === "ok" ? { key: "googleAds", label: "Google Ads", p: data.googleAds.data, color: COLORS.googleAds } : null,
@@ -394,8 +399,8 @@ function Overview({ data, fold }: { data: ReportData; fold?: boolean }) {
 
   const body = (
     <>
-      <KpiGrid items={items}
-        roas={showRoas ? <RoasCard value={roasValue(total)} prev={roasValue(totalPrev)} currency={currency} crm={crmTotal} /> : undefined} />
+      <KpiGrid items={items} compare={compare}
+        roas={showRoas ? <RoasCard value={roasValue(total)} prev={roasValue(totalPrev)} currency={currency} crm={crmTotal} compare={compare} /> : undefined} />
 
       <div className="stack">
         {sameCurrency ? (
@@ -490,7 +495,7 @@ function AnalysisBlock({ analysis }: { analysis: ReportAnalysis | null }) {
 }
 
 /** Vendas do CRM com o investimento em anúncios do mesmo relatório (ROAS real). */
-function Sales({ data, fold }: { data: ReportData; fold?: boolean }) {
+function Sales({ data, fold, compare }: { data: ReportData; fold?: boolean; compare: boolean }) {
   if (data.sellbot?.status !== "ok") return null;
   if (data.sellbot.data.v !== 2) {
     return (
@@ -514,7 +519,7 @@ function Sales({ data, fold }: { data: ReportData; fold?: boolean }) {
     ...(data.googleAds.status === "ok" ? data.googleAds.data.campaigns.map((c) => ({ id: c.id, name: c.name, platform: "Google Ads" as const, spend: c.spend })) : []),
   ];
   const section = (
-    <SellbotSection data={data.sellbot.data} range={data.range} currency={currency} adSpend={spend} adSpendPrev={spendPrev}
+    <SellbotSection compare={compare} data={data.sellbot.data} range={data.range} currency={currency} adSpend={spend} adSpendPrev={spendPrev}
       adConversions={conversions} campaigns={campaigns} bare={fold} />
   );
   if (!fold) return section;
@@ -554,11 +559,13 @@ function TemplateCards({ data, cards }: { data: ReportData; cards: ReportLayout[
 
 /* ---------- relatório ---------- */
 
-export default function ReportView({ data, analysis, template, collapsible }: {
+export default function ReportView({ data, analysis, template, collapsible, compare = true }: {
   data: ReportData;
   analysis: ReportAnalysis | null;
   /** Seções principais recolhíveis (começam abertas; recolhidas, mostram as métricas básicas). Usado no dashboard. */
   collapsible?: boolean;
+  /** false: sem comparação com o período anterior (variações e datas de comparação somem). Usado no portal do cliente. */
+  compare?: boolean;
   /** Modelo usado na geração (null/ausente = relatório completo). */
   template?: ReportLayout | null;
 }) {
@@ -575,7 +582,7 @@ export default function ReportView({ data, analysis, template, collapsible }: {
             {formatDateBr(data.range.start)} a {formatDateBr(data.range.end)}
           </p>
           <p className="meta-line">
-            Comparado a {formatDateBr(data.previousRange.start)} – {formatDateBr(data.previousRange.end)} · gerado em{" "}
+            {compare && <>Comparado a {formatDateBr(data.previousRange.start)} – {formatDateBr(data.previousRange.end)} · </>}gerado em{" "}
             {new Date(data.generatedAt).toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo" })}
           </p>
         </div>
@@ -603,23 +610,23 @@ export default function ReportView({ data, analysis, template, collapsible }: {
       {show("funnel") && <Funnel crm={data.crm} />}
       {show("qualification") && <Qualification crm={data.crm} />}
       {show("team") && <Team data={data} />}
-      {show("overview") && <Overview data={data} fold={collapsible} />}
-      {show("sales") && <Sales data={data} fold={collapsible} />}
+      {show("overview") && <Overview data={data} fold={collapsible} compare={compare} />}
+      {show("sales") && <Sales data={data} fold={collapsible} compare={compare} />}
       {show("sales") && data.sellbot && <Unavailable result={data.sellbot} name="Vendas — Sellbot" />}
 
       {show("meta") && data.meta.status === "ok" && (
         <AdsSection title="Meta Ads" p={data.meta.data} color={COLORS.meta} canal="meta" analysis={analysis} showReach
-          crm={crmRoasOf(data, "meta")} fold={collapsible} />
+          crm={crmRoasOf(data, "meta")} fold={collapsible} compare={compare} />
       )}
       {show("meta") && <Unavailable result={data.meta} name="Meta Ads" />}
 
       {show("google") && data.googleAds.status === "ok" && (
         <AdsSection title="Google Ads" p={data.googleAds.data} color={COLORS.googleAds} canal="google_ads" analysis={analysis} showReach={false}
-          crm={crmRoasOf(data, "google")} fold={collapsible} />
+          crm={crmRoasOf(data, "google")} fold={collapsible} compare={compare} />
       )}
       {show("google") && <Unavailable result={data.googleAds} name="Google Ads" />}
 
-      {show("ga4") && data.ga4.status === "ok" && <Ga4Section g={data.ga4.data} analysis={analysis} fold={collapsible} />}
+      {show("ga4") && data.ga4.status === "ok" && <Ga4Section g={data.ga4.data} analysis={analysis} fold={collapsible} compare={compare} />}
       {show("ga4") && <Unavailable result={data.ga4} name="Google Analytics 4" />}
 
       {analysis && (

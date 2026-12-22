@@ -1,0 +1,33 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { redirect } from "next/navigation";
+import { getPortalUser } from "@/lib/portal-auth";
+import Logo from "@/components/Logo";
+import AppearancePicker from "@/components/AppearancePicker";
+import PortalLoginForm from "./PortalLoginForm";
+
+export const dynamic = "force-dynamic";
+export const metadata: Metadata = { title: "Portal do cliente — Entrar", robots: { index: false, follow: false } };
+
+export default async function PortalLoginPage() {
+  if (await getPortalUser()) redirect("/portal");
+  return (
+    <div className="auth-wrap">
+      <div className="auth-theme"><AppearancePicker /></div>
+      <div className="auth-card stack">
+        <Logo layout="vertical" height={88} />
+        <div>
+          <h1>Portal do cliente</h1>
+          <p className="muted" style={{ margin: "6px 0 0" }}>Acompanhe os resultados das suas campanhas.</p>
+        </div>
+        <PortalLoginForm />
+        <p className="muted small auth-alt">
+          Ainda não tem acesso? <Link href="/portal/signup">Pedir acesso</Link>
+        </p>
+        <p className="muted small auth-alt">
+          Ao entrar, você declara estar ciente da nossa <Link href="/privacidade">Política de Privacidade</Link> (LGPD).
+        </p>
+      </div>
+    </div>
+  );
+}

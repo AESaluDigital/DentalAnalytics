@@ -99,12 +99,12 @@ export function ensureSchema(): Promise<void> {
              OR (table_name = 'data_snapshots' AND column_name IN ('build_ms', 'spec', 'read_at')))
          UNION ALL
          SELECT 'table', table_name FROM information_schema.tables
-           WHERE table_schema = current_schema() AND table_name IN ('sellbot_connections', 'client_budgets', 'attention_comments', 'attention_replies', 'notifications', 'report_templates', 'data_snapshots', 'api_usage', 'api_status', 'app_flags')`,
+           WHERE table_schema = current_schema() AND table_name IN ('sellbot_connections', 'client_budgets', 'attention_comments', 'attention_replies', 'notifications', 'report_templates', 'data_snapshots', 'api_usage', 'api_status', 'app_flags', 'portal_accounts', 'portal_access')`,
       );
       const have = new Set(rows.map((r) => `${r.kind}:${r.name}`));
       missing = {
         cols: ["permissions", "pending", "report_template_id", "template", "build_ms", "spec", "read_at"].filter((c) => !have.has(`col:${c}`)),
-        tables: ["sellbot_connections", "client_budgets", "attention_comments", "attention_replies", "notifications", "report_templates", "data_snapshots", "api_usage", "api_status", "app_flags"].filter((t) => !have.has(`table:${t}`)),
+        tables: ["sellbot_connections", "client_budgets", "attention_comments", "attention_replies", "notifications", "report_templates", "data_snapshots", "api_usage", "api_status", "app_flags", "portal_accounts", "portal_access"].filter((t) => !have.has(`table:${t}`)),
       };
     } catch (err) {
       console.error("[db] não foi possível verificar o schema", err);
@@ -187,6 +187,23 @@ export function ensureSchema(): Promise<void> {
       if (missing.tables.includes("app_flags")) await client.query(`CREATE TABLE IF NOT EXISTS app_flags (
         key TEXT PRIMARY KEY,
         created_at TIMESTAMPTZ NOT NULL DEFAULT now())`);
+      // Portal do cliente: mesmo SQL do db/schema.sql.
+      if (missing.tables.includes("portal_accounts")) await client.query(`CREATE TABLE IF NOT EXISTS portal_accounts (
+        id SERIAL PRIMARY KEY,
+        login TEXT NOT NULL UNIQUE,
+        name TEXT NOT NULL,
+        company TEXT,
+        password_hash TEXT NOT NULL,
+        status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'active', 'inactive')),
+        approved_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+        approved_at TIMESTAMPTZ,
+        last_login_at TIMESTAMPTZ,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT now())`);
+      if (missing.tables.includes("portal_access")) await client.query(`CREATE TABLE IF NOT EXISTS portal_access (
+        account_id INTEGER NOT NULL REFERENCES portal_accounts(id) ON DELETE CASCADE,
+        client_id INTEGER NOT NULL REFERENCES clients(id) ON DELETE CASCADE,
+        sections TEXT[] NOT NULL,
+        PRIMARY KEY (account_id, client_id))`);
       await client.query("COMMIT");
     } catch (err) {
       await client.query("ROLLBACK").catch(() => undefined);

@@ -45,7 +45,12 @@ export function Delta({ change, lowerIsBetter, prevText }: { change: number | nu
   );
 }
 
-export function KpiGrid({ items, roas }: { items: KpiItem[]; roas?: React.ReactNode }) {
+export function KpiGrid({ items, roas, compare = true }: {
+  items: KpiItem[];
+  roas?: React.ReactNode;
+  /** false: esconde a variação contra o período anterior. */
+  compare?: boolean;
+}) {
   const grid = (
     <div className="kpi-grid">
       {items.map((k, i) => (
@@ -55,7 +60,7 @@ export function KpiGrid({ items, roas }: { items: KpiItem[]; roas?: React.ReactN
           {k.tracked !== undefined && (
             <span className="kpi-tracked"><span className="muted">Rastreados (campanha):</span> <strong>{k.tracked}</strong></span>
           )}
-          {k.change !== undefined && <Delta change={k.change} lowerIsBetter={k.lowerIsBetter} />}
+          {compare && k.change !== undefined && <Delta change={k.change} lowerIsBetter={k.lowerIsBetter} />}
         </div>
       ))}
     </div>

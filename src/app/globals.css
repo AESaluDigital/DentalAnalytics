@@ -1323,3 +1323,8 @@ tr.is-selected td { background: color-mix(in srgb, var(--brand-teal) 8%, transpa
 .adv-both { border-color: color-mix(in srgb, var(--series-3) 55%, transparent); background: color-mix(in srgb, var(--series-3) 12%, transparent); }
 tr.adv-favoring td.name { font-weight: 700; }
 #plataformas { scroll-margin-top: 80px; }
+
+/* Portal do cliente */
+.portal-bar { padding-bottom: 12px; border-bottom: 1px solid var(--border); }
+.portal-grants { gap: 10px; }
+.portal-grant { padding: 12px 14px; border-radius: 12px; border: 1px solid var(--border); background: var(--surface-2); }
