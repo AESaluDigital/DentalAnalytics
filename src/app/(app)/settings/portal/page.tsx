@@ -78,6 +78,15 @@ export default async function PortalAccountsPage({ searchParams }: { searchParam
   for (const a of access) byAccount.set(a.account_id, [...(byAccount.get(a.account_id) ?? []), a]);
   const pending = accounts.filter((a) => a.status === "pending");
   const others = accounts.filter((a) => a.status !== "pending");
+  // Logins da mesma clínica/empresa ficam juntos num cartão (um embaixo do outro); sem clínica, cada um no seu.
+  const groupMap = new Map<string, Account[]>();
+  for (const a of others) {
+    const key = a.company?.trim() ? `c:${a.company.trim().toLowerCase()}` : `a:${a.id}`;
+    groupMap.set(key, [...(groupMap.get(key) ?? []), a]);
+  }
+  const groups = [...groupMap.entries()]
+    .map(([key, list]) => ({ key, accounts: list.sort((x, y) => x.id - y.id) }))
+    .sort((x, y) => (x.accounts[0].company ?? x.accounts[0].name).localeCompare(y.accounts[0].company ?? y.accounts[0].name, "pt-BR"));
 
   return (
     <div className="stack">
@@ -156,36 +165,30 @@ export default async function PortalAccountsPage({ searchParams }: { searchParam
       )}
 
       <section className="stack">
-        {others.map((a) => {
-          const grants = byAccount.get(a.id) ?? [];
-          const granted = new Set(grants.map((g) => g.client_id));
-          const active = a.status === "active";
+        {groups.map((group) => {
+          const first = group.accounts[0];
+          const firstGrants = byAccount.get(first.id) ?? [];
+          const title = first.company?.trim() || first.name;
+          const dashboards = new Set(group.accounts.flatMap((a) => (byAccount.get(a.id) ?? []).map((g) => g.client_id)));
           return (
-            <article key={a.id} id={`conta-${a.id}`} className={`card stack user-card${active ? "" : " inactive"}`}>
+            <article key={group.key} className="card stack user-card portal-group">
               <EditableHead
-                avatar={<span className="client-avatar" aria-hidden>{a.name.trim().charAt(0).toUpperCase()}</span>}
-                name={a.name}
+                avatar={<span className="client-avatar" aria-hidden>{title.trim().charAt(0).toUpperCase()}</span>}
+                name={title}
                 sub={
                   <div className="muted small">
-                    {a.login}{a.company ? ` · ${a.company}` : ""} · último acesso: {fmt(a.last_login_at)}
-                    {a.approver ? ` · aprovado por ${a.approver}` : ""}
-                  </div>
-                }
-                aside={
-                  <div className="row">
-                    {!active && <span className="badge">inativo</span>}
-                    <span className="badge">{grants.length} dashboard{grants.length === 1 ? "" : "s"}</span>
+                    {group.accounts.length} login{group.accounts.length === 1 ? "" : "s"} · {dashboards.size} dashboard{dashboards.size === 1 ? "" : "s"}
                   </div>
                 }
                 extra={[{
                   label: "Novo Login",
                   content: (
                     <form action={addPortalLoginAction} className="grid-form">
-                      <input type="hidden" name="id" value={a.id} />
+                      <input type="hidden" name="id" value={first.id} />
                       <p className="muted small" style={{ margin: 0, gridColumn: "1 / -1" }}>
-                        Outro login para {a.company ?? a.name}, com os mesmos dashboards e seções desta conta
-                        ({grants.length ? grants.map((g) => g.client_name).join(", ") : "nenhum dashboard ainda"}).
-                        Depois de criado, ele tem os próprios acessos e pode ser ajustado separadamente.
+                        Novo login de {title}, criado com os mesmos dashboards e seções de {first.name}
+                        ({firstGrants.length ? firstGrants.map((g) => g.client_name).join(", ") : "nenhum dashboard ainda"}).
+                        Ele aparece nesta lista e as permissões podem ser ajustadas separadamente.
                       </p>
                       <label>Nome<input type="text" name="name" required maxLength={120} /></label>
                       <label>
@@ -202,83 +205,113 @@ export default async function PortalAccountsPage({ searchParams }: { searchParam
                     </form>
                   ),
                 }]}
-                form={
-                  <form action={updatePortalAccountAction} className="grid-form">
-                    <input type="hidden" name="id" value={a.id} />
-                    <label>Nome<input type="text" name="name" required maxLength={120} defaultValue={a.name} /></label>
-                    <label>Clínica / empresa<input type="text" name="company" maxLength={160} defaultValue={a.company ?? ""} /></label>
-                    <label>
-                      Usuário ou e-mail
-                      <input type="text" name="login" required autoCapitalize="none" spellCheck={false} maxLength={200} defaultValue={a.login} />
-                    </label>
-                    <div className="form-actions">
-                      <button className="btn primary" type="submit">Salvar dados</button>
-                    </div>
-                  </form>
-                }
               />
 
-              {grants.length === 0 ? (
-                <p className="muted small" style={{ margin: 0 }}>Nenhum dashboard liberado: a conta entra, mas não vê dados.</p>
-              ) : (
-                <div className="stack portal-grants">
-                  {grants.map((g) => {
-                    const on = new Set(g.sections.filter(isPortalSection));
-                    return (
-                      <div key={g.client_id} className="portal-grant">
-                        <form action={savePortalSectionsAction} className="stack" style={{ gap: 8 }}>
-                          <input type="hidden" name="id" value={a.id} />
-                          <input type="hidden" name="client" value={g.client_id} />
-                          <div className="row between">
-                            <strong>{g.client_name}{!g.client_active && <span className="badge" style={{ marginLeft: 8 }}>cliente inativo</span>}</strong>
-                            <div className="row">
-                              <button className="btn" type="submit">Salvar seções</button>
-                              <ConfirmSubmit formAction={removePortalClientAction}
-                                message={`Remover o dashboard de ${g.client_name} da conta de ${a.name}?`}>Remover</ConfirmSubmit>
-                            </div>
+              <div className="stack portal-logins">
+                {group.accounts.map((a) => {
+                  const grants = byAccount.get(a.id) ?? [];
+                  const granted = new Set(grants.map((g) => g.client_id));
+                  const active = a.status === "active";
+                  return (
+                    <div key={a.id} id={`conta-${a.id}`} className={`portal-login${active ? "" : " inactive"}`}>
+                      <EditableHead
+                        anchorId={`conta-${a.id}`}
+                        defaultExpanded={group.accounts.length === 1}
+                        avatar={<span className="client-avatar small" aria-hidden>{a.name.trim().charAt(0).toUpperCase()}</span>}
+                        name={a.name}
+                        sub={
+                          <div className="muted small">
+                            {a.login} · último acesso: {fmt(a.last_login_at)}
+                            {a.approver ? ` · aprovado por ${a.approver}` : ""}
                           </div>
-                          <fieldset className="perm-grid">
-                            <legend className="sr-only">Seções de {g.client_name} para {a.name}</legend>
-                            {PORTAL_SECTIONS.map((s) => (
-                              <label key={s.key} className="perm">
-                                <input type="checkbox" name="section" value={s.key} defaultChecked={on.has(s.key)} />
-                                <span>
-                                  <strong>{s.label}</strong>
-                                  <span className="muted small">{s.desc}</span>
-                                </span>
-                              </label>
-                            ))}
-                          </fieldset>
-                        </form>
-                      </div>
-                    );
-                  })}
-                </div>
-              )}
+                        }
+                        aside={
+                          <div className="row">
+                            {!active && <span className="badge">inativo</span>}
+                            <span className="badge">{grants.length} dashboard{grants.length === 1 ? "" : "s"}</span>
+                          </div>
+                        }
+                        form={
+                          <form action={updatePortalAccountAction} className="grid-form">
+                            <input type="hidden" name="id" value={a.id} />
+                            <label>Nome<input type="text" name="name" required maxLength={120} defaultValue={a.name} /></label>
+                            <label>Clínica / empresa<input type="text" name="company" maxLength={160} defaultValue={a.company ?? ""} /></label>
+                            <label>
+                              Usuário ou e-mail
+                              <input type="text" name="login" required autoCapitalize="none" spellCheck={false} maxLength={200} defaultValue={a.login} />
+                            </label>
+                            <div className="form-actions">
+                              <button className="btn primary" type="submit">Salvar dados</button>
+                            </div>
+                          </form>
+                        }
+                      >
+                        {grants.length === 0 ? (
+                          <p className="muted small" style={{ margin: 0 }}>Nenhum dashboard liberado: o login entra, mas não vê dados.</p>
+                        ) : (
+                          <div className="stack portal-grants">
+                            {grants.map((g) => {
+                              const on = new Set(g.sections.filter(isPortalSection));
+                              return (
+                                <div key={g.client_id} className="portal-grant">
+                                  <form action={savePortalSectionsAction} className="stack" style={{ gap: 8 }}>
+                                    <input type="hidden" name="id" value={a.id} />
+                                    <input type="hidden" name="client" value={g.client_id} />
+                                    <div className="row between">
+                                      <strong>{g.client_name}{!g.client_active && <span className="badge" style={{ marginLeft: 8 }}>cliente inativo</span>}</strong>
+                                      <div className="row">
+                                        <button className="btn" type="submit">Salvar seções</button>
+                                        <ConfirmSubmit formAction={removePortalClientAction}
+                                          message={`Remover o dashboard de ${g.client_name} do login de ${a.name}?`}>Remover</ConfirmSubmit>
+                                      </div>
+                                    </div>
+                                    <fieldset className="perm-grid">
+                                      <legend className="sr-only">Seções de {g.client_name} para {a.name}</legend>
+                                      {PORTAL_SECTIONS.map((s) => (
+                                        <label key={s.key} className="perm">
+                                          <input type="checkbox" name="section" value={s.key} defaultChecked={on.has(s.key)} />
+                                          <span>
+                                            <strong>{s.label}</strong>
+                                            <span className="muted small">{s.desc}</span>
+                                          </span>
+                                        </label>
+                                      ))}
+                                    </fieldset>
+                                  </form>
+                                </div>
+                              );
+                            })}
+                          </div>
+                        )}
 
-              <div className="row user-actions">
-                {clients.some((c) => !granted.has(c.id)) && (
-                  <form action={addPortalClientAction} className="row">
-                    <input type="hidden" name="id" value={a.id} />
-                    <ClientSelect clients={clients} required exclude={granted} />
-                    <button className="btn" type="submit">Liberar dashboard</button>
-                  </form>
-                )}
-                <form action={resetPortalPasswordAction} className="row">
-                  <input type="hidden" name="id" value={a.id} />
-                  <PasswordInput name="password" placeholder="Nova senha (mín. 8)" minLength={8} required
-                    autoComplete="new-password" aria-label={`Nova senha de ${a.name}`} />
-                  <button className="btn" type="submit">Redefinir senha</button>
-                </form>
-                <form action={setPortalActiveAction}>
-                  <input type="hidden" name="id" value={a.id} />
-                  <input type="hidden" name="active" value={active ? "0" : "1"} />
-                  <button className={`btn${active ? " danger" : ""}`} type="submit">{active ? "Desativar" : "Reativar"}</button>
-                </form>
-                <form action={deletePortalAccountAction}>
-                  <input type="hidden" name="id" value={a.id} />
-                  <ConfirmSubmit message={`Excluir o acesso de ${a.name}? Não dá para desfazer.`}>Excluir</ConfirmSubmit>
-                </form>
+                        <div className="row user-actions">
+                          {clients.some((c) => !granted.has(c.id)) && (
+                            <form action={addPortalClientAction} className="row">
+                              <input type="hidden" name="id" value={a.id} />
+                              <ClientSelect clients={clients} required exclude={granted} />
+                              <button className="btn" type="submit">Liberar dashboard</button>
+                            </form>
+                          )}
+                          <form action={resetPortalPasswordAction} className="row">
+                            <input type="hidden" name="id" value={a.id} />
+                            <PasswordInput name="password" placeholder="Nova senha (mín. 8)" minLength={8} required
+                              autoComplete="new-password" aria-label={`Nova senha de ${a.name}`} />
+                            <button className="btn" type="submit">Redefinir senha</button>
+                          </form>
+                          <form action={setPortalActiveAction}>
+                            <input type="hidden" name="id" value={a.id} />
+                            <input type="hidden" name="active" value={active ? "0" : "1"} />
+                            <button className={`btn${active ? " danger" : ""}`} type="submit">{active ? "Desativar" : "Reativar"}</button>
+                          </form>
+                          <form action={deletePortalAccountAction}>
+                            <input type="hidden" name="id" value={a.id} />
+                            <ConfirmSubmit message={`Excluir o login de ${a.name}? Não dá para desfazer.`}>Excluir</ConfirmSubmit>
+                          </form>
+                        </div>
+                      </EditableHead>
+                    </div>
+                  );
+                })}
               </div>
             </article>
           );
