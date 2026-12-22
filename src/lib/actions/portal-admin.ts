@@ -157,3 +157,20 @@ export async function removePortalClientAction(form: FormData): Promise<void> {
   await query("DELETE FROM portal_access WHERE account_id = $1 AND client_id = $2", [id, clientId]);
   back("ok", `Dashboard de ${c.name} removido de ${acc.name}.`, id);
 }
+
+/** Edita os dados da conta: nome, clínica/empresa e usuário de login. */
+export async function updatePortalAccountAction(form: FormData): Promise<void> {
+  await guard();
+  const id = intField(form, "id", "Conta");
+  await loadAccount(id);
+  const name = String(form.get("name") ?? "").trim().slice(0, 120);
+  const company = String(form.get("company") ?? "").trim().slice(0, 160) || null;
+  const login = String(form.get("login") ?? "").trim().toLowerCase().slice(0, 200);
+  if (name.length < 2) back("error", "Informe o nome.", id);
+  if (!LOGIN_RE.test(login)) back("error", "Usuário/e-mail inválido: use letras, números e . _ - + @ (mín. 3).", id);
+  if (await queryOne("SELECT 1 FROM portal_accounts WHERE login = $1 AND id <> $2", [login, id])) {
+    back("error", "Este usuário/e-mail já é usado por outra conta.", id);
+  }
+  await query("UPDATE portal_accounts SET name = $2, company = $3, login = $4 WHERE id = $1", [id, name, company, login]);
+  back("ok", `Dados de ${name} salvos.`, id);
+}

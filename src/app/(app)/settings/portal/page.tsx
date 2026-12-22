@@ -11,6 +11,7 @@ import {
   resetPortalPasswordAction,
   savePortalSectionsAction,
   setPortalActiveAction,
+  updatePortalAccountAction,
 } from "@/lib/actions/portal-admin";
 import PasswordInput from "@/components/PasswordInput";
 import ConfirmSubmit from "@/components/ConfirmSubmit";
@@ -175,6 +176,22 @@ export default async function PortalAccountsPage({ searchParams }: { searchParam
                   <span className="badge">{grants.length} dashboard{grants.length === 1 ? "" : "s"}</span>
                 </div>
               </div>
+
+              <details className="portal-edit">
+                <summary className="btn">✎ Editar</summary>
+                <form action={updatePortalAccountAction} className="grid-form">
+                  <input type="hidden" name="id" value={a.id} />
+                  <label>Nome<input type="text" name="name" required maxLength={120} defaultValue={a.name} /></label>
+                  <label>Clínica / empresa<input type="text" name="company" maxLength={160} defaultValue={a.company ?? ""} /></label>
+                  <label>
+                    Usuário ou e-mail
+                    <input type="text" name="login" required autoCapitalize="none" spellCheck={false} maxLength={200} defaultValue={a.login} />
+                  </label>
+                  <div className="form-actions">
+                    <button className="btn primary" type="submit">Salvar dados</button>
+                  </div>
+                </form>
+              </details>
 
               {grants.length === 0 ? (
                 <p className="muted small" style={{ margin: 0 }}>Nenhum dashboard liberado: a conta entra, mas não vê dados.</p>
