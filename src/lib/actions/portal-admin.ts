@@ -174,3 +174,31 @@ export async function updatePortalAccountAction(form: FormData): Promise<void> {
   await query("UPDATE portal_accounts SET name = $2, company = $3, login = $4 WHERE id = $1", [id, name, company, login]);
   back("ok", `Dados de ${name} salvos.`, id);
 }
+
+/** Cria outro login com os mesmos acessos (dashboards e seções) e a mesma clínica da conta de origem. */
+export async function addPortalLoginAction(form: FormData): Promise<void> {
+  const me = await guard();
+  const id = intField(form, "id", "Conta");
+  await loadAccount(id);
+  const name = String(form.get("name") ?? "").trim().slice(0, 120);
+  const login = String(form.get("login") ?? "").trim().toLowerCase().slice(0, 200);
+  const password = String(form.get("password") ?? "");
+  if (name.length < 2) back("error", "Informe o nome do novo login.", id);
+  if (!LOGIN_RE.test(login)) back("error", "Usuário/e-mail inválido: use letras, números e . _ - + @ (mín. 3).", id);
+  if (password.length < 8 || password.length > 200) back("error", "A senha precisa ter ao menos 8 caracteres.", id);
+  if (await queryOne("SELECT 1 FROM portal_accounts WHERE login = $1", [login])) back("error", "Este usuário/e-mail já existe.", id);
+
+  const hash = await bcrypt.hash(password, 12);
+  const row = await queryOne<{ id: number }>(
+    `INSERT INTO portal_accounts (login, name, company, password_hash, status, approved_by, approved_at)
+     SELECT $2, $3, company, $4, 'active', $5, now() FROM portal_accounts WHERE id = $1 RETURNING id`,
+    [id, login, name, hash, me.id],
+  );
+  if (!row) back("error", "Conta de origem não encontrada.");
+  await query(
+    `INSERT INTO portal_access (account_id, client_id, sections)
+     SELECT $2, client_id, sections FROM portal_access WHERE account_id = $1`,
+    [id, row.id],
+  );
+  back("ok", `Login ${login} criado com os mesmos acessos.`, row.id);
+}

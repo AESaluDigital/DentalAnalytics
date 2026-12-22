@@ -3,6 +3,7 @@ import { ensureSchema, query } from "@/lib/db";
 import { PORTAL_SECTIONS, isPortalSection } from "@/lib/portal-sections";
 import {
   addPortalClientAction,
+  addPortalLoginAction,
   approvePortalAccountAction,
   createPortalAccountAction,
   deletePortalAccountAction,
@@ -16,6 +17,7 @@ import {
 import PasswordInput from "@/components/PasswordInput";
 import ConfirmSubmit from "@/components/ConfirmSubmit";
 import EditableHead from "@/components/EditableHead";
+import InlineToggle from "@/components/InlineToggle";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Acessos dos clientes" };
@@ -249,6 +251,28 @@ export default async function PortalAccountsPage({ searchParams }: { searchParam
                   <input type="hidden" name="active" value={active ? "0" : "1"} />
                   <button className={`btn${active ? " danger" : ""}`} type="submit">{active ? "Desativar" : "Reativar"}</button>
                 </form>
+                <InlineToggle label="+ Novo login">
+                  <form action={addPortalLoginAction} className="grid-form">
+                    <input type="hidden" name="id" value={a.id} />
+                    <p className="muted small" style={{ margin: 0, gridColumn: "1 / -1" }}>
+                      Outro login para {a.company ?? a.name}, com os mesmos dashboards e seções desta conta
+                      ({grants.length ? grants.map((g) => g.client_name).join(", ") : "nenhum dashboard ainda"}).
+                      Depois de criado, ele tem os próprios acessos e pode ser ajustado separadamente.
+                    </p>
+                    <label>Nome<input type="text" name="name" required maxLength={120} /></label>
+                    <label>
+                      Usuário ou e-mail
+                      <input type="text" name="login" required autoCapitalize="none" spellCheck={false} maxLength={200} />
+                    </label>
+                    <label>
+                      Senha inicial
+                      <PasswordInput name="password" required minLength={8} autoComplete="new-password" placeholder="mín. 8 caracteres" />
+                    </label>
+                    <div className="form-actions">
+                      <button className="btn primary" type="submit">Criar login</button>
+                    </div>
+                  </form>
+                </InlineToggle>
                 <form action={deletePortalAccountAction}>
                   <input type="hidden" name="id" value={a.id} />
                   <ConfirmSubmit message={`Excluir o acesso de ${a.name}? Não dá para desfazer.`}>Excluir</ConfirmSubmit>
