@@ -15,6 +15,7 @@ import {
 } from "@/lib/actions/portal-admin";
 import PasswordInput from "@/components/PasswordInput";
 import ConfirmSubmit from "@/components/ConfirmSubmit";
+import EditableHead from "@/components/EditableHead";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Acessos dos clientes" };
@@ -160,38 +161,36 @@ export default async function PortalAccountsPage({ searchParams }: { searchParam
           const active = a.status === "active";
           return (
             <article key={a.id} id={`conta-${a.id}`} className={`card stack user-card${active ? "" : " inactive"}`}>
-              <div className="row between">
-                <div className="row">
-                  <span className="client-avatar" aria-hidden>{a.name.trim().charAt(0).toUpperCase()}</span>
-                  <div>
-                    <strong className="user-name">{a.name}</strong>
-                    <div className="muted small">
-                      {a.login}{a.company ? ` · ${a.company}` : ""} · último acesso: {fmt(a.last_login_at)}
-                      {a.approver ? ` · aprovado por ${a.approver}` : ""}
+              <EditableHead
+                avatar={<span className="client-avatar" aria-hidden>{a.name.trim().charAt(0).toUpperCase()}</span>}
+                name={a.name}
+                sub={
+                  <div className="muted small">
+                    {a.login}{a.company ? ` · ${a.company}` : ""} · último acesso: {fmt(a.last_login_at)}
+                    {a.approver ? ` · aprovado por ${a.approver}` : ""}
+                  </div>
+                }
+                aside={
+                  <div className="row">
+                    {!active && <span className="badge">inativo</span>}
+                    <span className="badge">{grants.length} dashboard{grants.length === 1 ? "" : "s"}</span>
+                  </div>
+                }
+                form={
+                  <form action={updatePortalAccountAction} className="grid-form">
+                    <input type="hidden" name="id" value={a.id} />
+                    <label>Nome<input type="text" name="name" required maxLength={120} defaultValue={a.name} /></label>
+                    <label>Clínica / empresa<input type="text" name="company" maxLength={160} defaultValue={a.company ?? ""} /></label>
+                    <label>
+                      Usuário ou e-mail
+                      <input type="text" name="login" required autoCapitalize="none" spellCheck={false} maxLength={200} defaultValue={a.login} />
+                    </label>
+                    <div className="form-actions">
+                      <button className="btn primary" type="submit">Salvar dados</button>
                     </div>
-                  </div>
-                </div>
-                <div className="row">
-                  {!active && <span className="badge">inativo</span>}
-                  <span className="badge">{grants.length} dashboard{grants.length === 1 ? "" : "s"}</span>
-                </div>
-              </div>
-
-              <details className="portal-edit">
-                <summary className="btn">✎ Editar</summary>
-                <form action={updatePortalAccountAction} className="grid-form">
-                  <input type="hidden" name="id" value={a.id} />
-                  <label>Nome<input type="text" name="name" required maxLength={120} defaultValue={a.name} /></label>
-                  <label>Clínica / empresa<input type="text" name="company" maxLength={160} defaultValue={a.company ?? ""} /></label>
-                  <label>
-                    Usuário ou e-mail
-                    <input type="text" name="login" required autoCapitalize="none" spellCheck={false} maxLength={200} defaultValue={a.login} />
-                  </label>
-                  <div className="form-actions">
-                    <button className="btn primary" type="submit">Salvar dados</button>
-                  </div>
-                </form>
-              </details>
+                  </form>
+                }
+              />
 
               {grants.length === 0 ? (
                 <p className="muted small" style={{ margin: 0 }}>Nenhum dashboard liberado: a conta entra, mas não vê dados.</p>
